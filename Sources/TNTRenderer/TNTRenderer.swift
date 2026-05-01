@@ -1,2 +1,2 @@
-public enum TNTRendererPlaceholder {}
+enum TNTRendererModule {}
 

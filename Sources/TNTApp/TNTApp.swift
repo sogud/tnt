@@ -1,2 +1,1 @@
-public enum TNTAppPlaceholder {}
-
+enum TNTAppModule {}

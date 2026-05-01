@@ -10,16 +10,16 @@ let package = Package(
     platforms: [
         .macOS(.v14)
     ],
-    products: [],
+    products: [
+        .executable(name: "tnt-app", targets: ["TNTApp"])
+    ],
     targets: [
-        .target(
+        .executableTarget(
             name: "TNTApp",
             dependencies: [
                 "TNTCore",
                 "TNTRenderer",
-                "TNTACP",
-                "TNTConfig",
-                "TNTSafety"
+                "TNTConfig"
             ]
         ),
         .target(
