@@ -2,23 +2,11 @@ import Foundation
 import Darwin
 
 public final class PTYController {
-    @_silgen_name("fork")
-    private func tnt_fork() -> pid_t
-
-    @_silgen_name("setsid")
-    private func tnt_setsid() -> pid_t
-
-    @_silgen_name("execve")
-    private func tnt_execve(
-        _ path: UnsafePointer<CChar>,
-        _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>,
-        _ envp: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>
-    ) -> Int32
-
     public enum PTYError: Error, CustomStringConvertible {
         case alreadySpawned
         case openPTYFailed(errno: Int32)
-        case forkFailed(errno: Int32)
+        case ptsnameFailed(errno: Int32)
+        case posixSpawnFailed(status: Int32)
         case invalidArguments
 
         public var description: String {
@@ -27,8 +15,10 @@ public final class PTYController {
                 return "PTY is already spawned"
             case .openPTYFailed(let e):
                 return "openpty failed (errno=\(e))"
-            case .forkFailed(let e):
-                return "fork failed (errno=\(e))"
+            case .ptsnameFailed(let e):
+                return "ptsname failed (errno=\(e))"
+            case .posixSpawnFailed(let status):
+                return "posix_spawn failed (status=\(status))"
             case .invalidArguments:
                 return "invalid arguments for spawn"
             }
@@ -100,52 +90,57 @@ public final class PTYController {
             throw PTYError.openPTYFailed(errno: errno)
         }
 
-        let pid = tnt_fork()
-        if pid < 0 {
+        guard let slaveName = ptsname(master).map({ String(cString: $0) }) else {
             let e = errno
             close(master)
             close(slave)
-            throw PTYError.forkFailed(errno: e)
+            throw PTYError.ptsnameFailed(errno: e)
         }
 
-        if pid == 0 {
-            // Child
-            _ = tnt_setsid()
-
-            // Ensure the slave is the controlling terminal.
-            _ = ioctl(slave, TIOCSCTTY, 0)
-
-            _ = dup2(slave, STDIN_FILENO)
-            _ = dup2(slave, STDOUT_FILENO)
-            _ = dup2(slave, STDERR_FILENO)
-
-            close(master)
-            if slave > STDERR_FILENO {
-                close(slave)
-            }
-
-            if let cwdCString {
-                _ = chdir(cwdCString)
-            }
-
-            if let shellCString {
-                _ = tnt_execve(shellCString, argv, envp)
-            }
-
-            // If execve returns, it failed.
-            _exit(127)
-        }
-
-        // Parent
+        // We intentionally re-open the slave in the child after setsid() so it becomes
+        // the controlling terminal for the spawned login shell.
         close(slave)
+
+        var fileActions: posix_spawn_file_actions_t? = nil
+        posix_spawn_file_actions_init(&fileActions)
+        defer { posix_spawn_file_actions_destroy(&fileActions) }
+
+        // Ensure the child doesn't inherit the master end.
+        posix_spawn_file_actions_addclose(&fileActions, master)
+
+        slaveName.withCString { slavePath in
+            _ = posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, slavePath, O_RDWR, 0)
+            _ = posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, slavePath, O_WRONLY, 0)
+            _ = posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, slavePath, O_WRONLY, 0)
+        }
+
+        var spawnAttr: posix_spawnattr_t? = nil
+        posix_spawnattr_init(&spawnAttr)
+        defer { posix_spawnattr_destroy(&spawnAttr) }
+
+        #if os(macOS)
+        var spawnFlags: Int16 = 0
+        spawnFlags |= Int16(POSIX_SPAWN_SETSID)
+        posix_spawnattr_setflags(&spawnAttr, spawnFlags)
+        #endif
+
+        var pid: pid_t = 0
+        let status: Int32 = shellPath.withCString { shellC in
+            posix_spawn(&pid, shellC, &fileActions, &spawnAttr, argv, envp)
+        }
+
+        if status != 0 {
+            close(master)
+            throw PTYError.posixSpawnFailed(status: status)
+        }
 
         masterFD = master
         slaveFD = -1
         childPID = pid
 
         // Non-blocking reads.
-        let flags = fcntl(masterFD, F_GETFL)
-        _ = fcntl(masterFD, F_SETFL, flags | O_NONBLOCK)
+        let currentFlags = fcntl(masterFD, F_GETFL)
+        _ = fcntl(masterFD, F_SETFL, currentFlags | O_NONBLOCK)
 
         startReading()
     }

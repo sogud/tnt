@@ -84,7 +84,7 @@ final class TerminalSurfaceView: NSView {
         }
 
         guard let snapshot = latestSnapshot, let renderer else { return }
-        ctx.setTextMatrix(.identity)
+        ctx.textMatrix = .identity
         renderer.draw(snapshot: snapshot, in: bounds, ctx: ctx)
     }
 
@@ -97,10 +97,14 @@ final class TerminalSurfaceView: NSView {
             )
             return
         }
+        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "v" {
+            pasteFromPasteboard()
+            return
+        }
         interpretKeyEvents([event])
     }
 
-    override func insertText(_ insertString: Any, replacementRange: NSRange) {
+    override func insertText(_ insertString: Any) {
         guard let session else { return }
         if let string = insertString as? String {
             session.write(text: string)
@@ -130,7 +134,7 @@ final class TerminalSurfaceView: NSView {
         }
     }
 
-    override func paste(_ sender: Any?) {
+    private func pasteFromPasteboard() {
         guard let session else { return }
         let pasteboard = NSPasteboard.general
         if let str = pasteboard.string(forType: .string), !str.isEmpty {

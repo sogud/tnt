@@ -31,7 +31,7 @@ final class TNTCoreTests: XCTestCase {
     func testOutputRingBufferTruncatesToCapacity() throws {
         let ring = OutputRingBuffer(capacityLines: 3)
         ring.append(text: "a\nb\nc\nd\n")
-        XCTAssertEqual(ring.recentTail(lineLimit: 10), ["b", "c", "d"])
+        XCTAssertEqual(ring.recentTail(lineLimit: 10), "b\nc\nd")
     }
 
     func testTerminalSessionPublishesSnapshotsOnSessionQueue() throws {

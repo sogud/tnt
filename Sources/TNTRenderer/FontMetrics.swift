@@ -1,6 +1,6 @@
 import AppKit
 
-public struct FontMetrics: Sendable {
+public struct FontMetrics {
     public let font: NSFont
     public let cellWidthPx: Int
     public let cellHeightPx: Int
@@ -25,4 +25,3 @@ public struct FontMetrics: Sendable {
         self.baselineOffsetPx = ceil(font.ascender)
     }
 }
-

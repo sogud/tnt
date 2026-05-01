@@ -40,5 +40,5 @@
 
 ## 7. Validation
 
-- [ ] 7.1 Run `swift test` for the package and fix any build/test failures introduced by this change
+- [x] 7.1 Run `swift test` for the package and fix any build/test failures introduced by this change
 - [ ] 7.2 Run manual smoke checks: launch app, run `ls`, `pwd`, `git status`, resize window, and verify responsiveness
