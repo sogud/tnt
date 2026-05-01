@@ -10,11 +10,12 @@ public struct RiskClassifier: Sendable, Equatable {
 
     public func classify(command: String) -> RiskLevel {
         let normalized = command.lowercased()
+        if (normalized.contains("curl") || normalized.contains("wget")) && normalized.contains("| sh") {
+            return .high
+        }
         let patterns: [String] = [
             "rm -rf",
             "sudo rm -rf",
-            "curl | sh",
-            "wget | sh",
             "bash -c",
             "sh -c",
             "git reset --hard",
@@ -30,4 +31,3 @@ public struct RiskClassifier: Sendable, Equatable {
         return .low
     }
 }
-

@@ -7,7 +7,7 @@ final class MainWindowController: NSWindowController {
     private let topBar = MinimalTopBar()
     private let bottomBar = BottomHintBar()
 
-    private let aiOverlay = AIPlaceholderOverlay()
+    private let aiOverlay = AIOverlay()
 
     private var terminalSession: TerminalSession?
 
@@ -41,9 +41,11 @@ final class MainWindowController: NSWindowController {
     func toggleAIOverlay() {
         aiOverlay.isHidden.toggle()
         if aiOverlay.isHidden {
+            aiOverlay.deactivate()
             terminalSurfaceView.windowDidBecomeKey()
         } else {
-            window?.makeFirstResponder(aiOverlay)
+            aiOverlay.activate(session: terminalSession)
+            aiOverlay.focusPrompt()
         }
     }
 
@@ -85,9 +87,13 @@ final class MainWindowController: NSWindowController {
         ])
 
         aiOverlay.isHidden = true
-        aiOverlay.onEscape = { [weak self] in
+        aiOverlay.onDismiss = { [weak self] in
             self?.aiOverlay.isHidden = true
+            self?.aiOverlay.deactivate()
             self?.terminalSurfaceView.windowDidBecomeKey()
+        }
+        aiOverlay.onToggle = { [weak self] in
+            self?.toggleAIOverlay()
         }
     }
 

@@ -7,10 +7,10 @@
 
 ## 2. AI Overlay UI (AppKit)
 
-- [ ] 2.1 Replace `AIPlaceholderOverlay` with `AIOverlay` containing prompt input, submit handling, and an events view
-- [ ] 2.2 Wire Cmd+K to toggle AI overlay open/close and ensure Esc dismisses and restores terminal focus
-- [ ] 2.3 Implement compact agent selector UI bound to `AgentRegistry` and `ai.default_agent`
-- [ ] 2.4 Implement native rendering for streamed `AgentEvent` messages (markdown/plaintext), keeping terminal rendering responsive
+- [x] 2.1 Replace `AIPlaceholderOverlay` with `AIOverlay` containing prompt input, submit handling, and an events view
+- [x] 2.2 Wire Cmd+K to toggle AI overlay open/close and ensure Esc dismisses and restores terminal focus
+- [x] 2.3 Implement compact agent selector UI bound to `AgentRegistry` and `ai.default_agent`
+- [x] 2.4 Implement native rendering for streamed `AgentEvent` messages (markdown/plaintext), keeping terminal rendering responsive
 
 ## 3. ACP Transport + Client
 
@@ -36,18 +36,18 @@
 
 - [x] 6.1 Implement `RiskClassifier` with high-risk pattern matching (e.g., `rm -rf`, `curl | sh`, `git reset --hard`)
 - [x] 6.2 Implement `PermissionGate` policy evaluation from `[safety]` config with safe defaults when missing/invalid
-- [ ] 6.3 Implement UI approval prompts for agent-requested command execution and file edits (deny-by-default)
-- [ ] 6.4 Ensure approved commands execute via the TNT-owned execution path (not by agent writing to PTY) and capture output for potential agent reply
+- [x] 6.3 Implement UI approval prompts for agent-requested command execution and file edits (deny-by-default)
+- [x] 6.4 Ensure approved commands execute via the TNT-owned execution path (not by agent writing to PTY) and capture output for potential agent reply
 
 ## 7. CLI: `tnt doctor`
 
-- [ ] 7.1 Implement `tnt doctor` command entrypoint in `TNTCLI`
-- [ ] 7.2 Add checks for `tnt.toml` parse/validation errors and report actionable diagnostics
-- [ ] 7.3 Add agent availability reporting (per-agent command missing/present) and exit status semantics
+- [x] 7.1 Implement `tnt doctor` command entrypoint in `TNTCLI`
+- [x] 7.2 Add checks for `tnt.toml` parse/validation errors and report actionable diagnostics
+- [x] 7.3 Add agent availability reporting (per-agent command missing/present) and exit status semantics
 
 ## 8. Tests + Verification
 
-- [ ] 8.1 Add `TNTSafetyTests` covering `SecretRedactor` and `RiskClassifier` (including representative redaction and high-risk patterns)
-- [ ] 8.2 Add `TNTConfigTests` covering TOML parsing, defaults, and validation errors
-- [ ] 8.3 Add `TNTACP` tests for message framing/parsing (Content-Length and newline-delimited)
+- [x] 8.1 Add `TNTSafetyTests` covering `SecretRedactor` and `RiskClassifier` (including representative redaction and high-risk patterns)
+- [x] 8.2 Add `TNTConfigTests` covering TOML parsing, defaults, and validation errors
+- [x] 8.3 Add `TNTACP` tests for message framing/parsing (Content-Length and newline-delimited)
 - [ ] 8.4 Manual smoke test: open AI overlay, submit prompt to a stdio ACP agent, verify streaming output and PermissionGate prompts

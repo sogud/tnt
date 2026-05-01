@@ -8,10 +8,10 @@ public enum AgentEvent: Sendable, Equatable {
 
     case message(text: String, format: TextFormat)
     case plan(text: String)
-    case toolRequest(name: String, argumentsJSON: String?)
-    case commandRequest(command: String)
-    case fileEditRequest(path: String, patch: String)
+    case toolRequest(title: String, status: String?, kind: String?)
+    case permissionRequest(id: JSONRPC.MessageID, sessionId: String, toolCallId: String?, title: String?, optionIDs: [String])
+    case terminalCreateRequest(id: JSONRPC.MessageID, sessionId: String, command: String, args: [String], cwd: String?)
+    case writeTextFileRequest(id: JSONRPC.MessageID, sessionId: String, path: String, content: String)
     case done
     case error(message: String)
 }
-

@@ -20,7 +20,7 @@ public final class ACPClient: @unchecked Sendable {
 
     private var stdoutTask: Task<Void, Never>?
     private var nextID: Int = 1
-    private var pending: [Int: CheckedContinuation<JSONRPC.Response, Error>] = [:]
+    private var pending: [JSONRPC.MessageID: CheckedContinuation<JSONRPC.Response, Error>] = [:]
     private var isStarted = false
 
     public init(transport: ACPProcessTransport = ACPProcessTransport()) {
@@ -76,11 +76,12 @@ public final class ACPClient: @unchecked Sendable {
 
     public func sendRequest(method: String, params: Any? = nil) async throws -> JSONRPC.Response {
         guard isStarted else { throw ClientError.notStarted }
-        let id = nextID
+        let idValue = nextID
         nextID += 1
+        let id: JSONRPC.MessageID = .int(idValue)
         let req = JSONRPC.Request(id: id, method: method, params: AnySendable(params))
         let payload = try JSONRPC.encodeRequest(req)
-        let framed = frameContentLength(payload)
+        let framed = frameNDJSON(payload)
 
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<JSONRPC.Response, Error>) in
             dispatchQueue.async {
@@ -105,7 +106,7 @@ public final class ACPClient: @unchecked Sendable {
             dict["params"] = params
         }
         let payload = try JSONSerialization.data(withJSONObject: dict, options: [])
-        let framed = frameContentLength(payload)
+        let framed = frameNDJSON(payload)
         try transport.write(framed)
     }
 
@@ -119,10 +120,20 @@ public final class ACPClient: @unchecked Sendable {
         }
     }
 
-    private func frameContentLength(_ json: Data) -> Data {
-        let header = "Content-Length: \(json.count)\r\n\r\n"
-        var out = Data(header.utf8)
+    public func sendResponse(id: JSONRPC.MessageID, result: Any? = nil) throws {
+        let payload = try JSONRPC.encodeResponse(id: id, result: AnySendable(result))
+        try transport.write(frameNDJSON(payload))
+    }
+
+    public func sendError(id: JSONRPC.MessageID, code: Int, message: String, data: Any? = nil) throws {
+        let payload = try JSONRPC.encodeError(id: id, code: code, message: message, data: data)
+        try transport.write(frameNDJSON(payload))
+    }
+
+    private func frameNDJSON(_ json: Data) -> Data {
+        var out = Data()
         out.append(json)
+        out.append(0x0A) // '\n'
         return out
     }
 }

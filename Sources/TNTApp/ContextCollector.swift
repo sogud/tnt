@@ -34,30 +34,13 @@ struct ContextCollector {
 
     private func gitBranch(cwd: String?) async -> String? {
         guard let cwd, !cwd.isEmpty else { return nil }
-
-        return await withCheckedContinuation { cont in
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            p.arguments = ["git", "rev-parse", "--abbrev-ref", "HEAD"]
-            p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-            let pipe = Pipe()
-            p.standardOutput = pipe
-            p.standardError = Pipe()
-            p.terminationHandler = { proc in
-                if proc.terminationStatus == 0 {
-                    let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                    cont.resume(returning: out.isEmpty ? nil : out)
-                } else {
-                    cont.resume(returning: nil)
-                }
-            }
-            do {
-                try p.run()
-            } catch {
-                cont.resume(returning: nil)
-            }
-        }
+        let res = await CommandExecutor.run(
+            executablePath: "/usr/bin/env",
+            arguments: ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd: cwd
+        )
+        guard res.exitCode == 0 else { return nil }
+        let out = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        return out.isEmpty ? nil : out
     }
 }
-

@@ -65,8 +65,6 @@ public struct ACPMessageFramer: Sendable, Equatable {
         }
         guard let len = contentLength, len >= 0 else { return nil }
 
-        let bodyStart = headerEnd + 4 // \r\n\r\n or \n\n best-effort; we search for \r\n\r\n but accept \n\n by treating as 4? We'll normalize below.
-        // headerEnd points at first \r in \r\n\r\n (or \n\n mapped); so body starts after terminator.
         let actualBodyStart = headerEnd + headerTerminatorLength(in: buffer, at: headerEnd)
 
         let needed = actualBodyStart + len
@@ -112,4 +110,3 @@ public struct ACPMessageFramer: Sendable, Equatable {
         return Data(trimmed)
     }
 }
-

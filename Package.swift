@@ -11,7 +11,8 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "tnt-app", targets: ["TNTApp"])
+        .executable(name: "tnt-app", targets: ["TNTApp"]),
+        .executable(name: "tnt", targets: ["TNTCLI"])
     ],
     targets: [
         .executableTarget(
@@ -19,7 +20,9 @@ let package = Package(
             dependencies: [
                 "TNTCore",
                 "TNTRenderer",
-                "TNTConfig"
+                "TNTConfig",
+                "TNTACP",
+                "TNTSafety"
             ]
         ),
         .target(
@@ -38,7 +41,7 @@ let package = Package(
         .target(name: "TNTACP", dependencies: ["TNTConfig", "TNTSafety"]),
         .target(name: "TNTConfig"),
         .target(name: "TNTSafety", dependencies: ["TNTConfig"]),
-        .target(name: "TNTCLI", dependencies: ["TNTConfig", "TNTSafety"]),
+        .executableTarget(name: "TNTCLI", dependencies: ["TNTConfig", "TNTSafety"]),
         .testTarget(name: "TNTGhosttyBridgeTests", dependencies: ["TNTGhosttyBridge", "TNTCore"]),
         .testTarget(name: "TNTCoreTests", dependencies: ["TNTCore"]),
         .testTarget(name: "TNTRendererTests", dependencies: ["TNTRenderer"]),
