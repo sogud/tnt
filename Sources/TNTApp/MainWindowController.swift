@@ -33,6 +33,7 @@ final class MainWindowController: NSWindowController {
     override func showWindow(_ sender: Any?) {
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
+        window?.contentView?.layoutSubtreeIfNeeded()
         terminalSurfaceView.windowDidBecomeKey()
         startSessionIfNeeded()
     }
@@ -121,4 +122,3 @@ final class MainWindowController: NSWindowController {
         terminalSession = session
     }
 }
-

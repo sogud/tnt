@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import TNTCore
 
 public final class TerminalRenderer {
@@ -108,4 +109,3 @@ public final class TerminalRenderer {
         ctx.stroke(cursorRect.insetBy(dx: 0.5, dy: 0.5))
     }
 }
-
