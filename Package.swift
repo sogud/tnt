@@ -29,7 +29,11 @@ let package = Package(
                 "TNTConfig"
             ]
         ),
-        .target(name: "TNTGhosttyBridge"),
+        .target(
+            name: "TNTGhosttyBridge",
+            path: "Sources/TNTGhosttyBridge",
+            publicHeadersPath: "include"
+        ),
         .target(name: "TNTRenderer", dependencies: ["TNTCore"]),
         .target(name: "TNTACP", dependencies: ["TNTConfig", "TNTSafety"]),
         .target(name: "TNTConfig"),

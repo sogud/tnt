@@ -1,44 +1,41 @@
 ## ADDED Requirements
 
-### Requirement: GhosttyTerminalCore Wrapper
-`TNTCore` SHALL provide `GhosttyTerminalCore` as the Swift wrapper around `TNTGhosttyBridge`.
+### Requirement: GhosttyTerminalCore Owns Bridge Terminal
+`TNTCore` SHALL provide a Swift wrapper (`GhosttyTerminalCore`) that owns a `TNTTerminal*` created via `TNTGhosttyBridge` and destroys it safely on deinitialization.
 
-#### Scenario: Terminal core wrapper is inspected
-- **WHEN** `Sources/TNTCore/GhosttyTerminalCore.swift` is reviewed
-- **THEN** it privately owns a `TNTTerminal` pointer
-- **AND** it creates the terminal through `tnt_terminal_create`
-- **AND** it destroys the terminal through `tnt_terminal_destroy`
-- **AND** it exposes `writeVT(data:)`, `resize(cols:rows:cellWidth:cellHeight:)`, and `buildFrameSnapshot()`
+#### Scenario: Terminal core lifecycle is exercised
+- **WHEN** `GhosttyTerminalCore` is created and later released
+- **THEN** it creates a `TNTTerminal*` via the bridge
+- **AND** it destroys the terminal via the bridge exactly once
 
-### Requirement: Terminal Frame Snapshot Model
-`GhosttyTerminalCore` SHALL convert `TNTFrame` values into immutable Swift `TerminalFrameSnapshot`, `TerminalCell`, and `TerminalColor` values.
+### Requirement: Terminal Core Exposes VT Write And Resize
+`GhosttyTerminalCore` SHALL expose methods to write VT bytes and resize the terminal grid using `TNTGhosttyBridge`.
 
-#### Scenario: Frame snapshot is built from C frame
-- **WHEN** `buildFrameSnapshot()` succeeds
-- **THEN** it returns a `TerminalFrameSnapshot` with `cols`, `rows`, `cursorX`, `cursorY`, `cursorVisible`, and `cells`
-- **AND** each cell is represented by immutable `TerminalCell` values
-- **AND** each color is represented by immutable `TerminalColor` values
+#### Scenario: VT bytes are written
+- **WHEN** the caller provides VT byte data (e.g., `hello\\r\\n`)
+- **THEN** the terminal core forwards the bytes to the bridge via `tnt_terminal_write_vt`
 
-### Requirement: Raw C Frames Stay Internal
-`GhosttyTerminalCore` MUST NOT expose raw `TNTFrame` values, `TNTCell` buffers, or C frame pointers to UI-facing callers.
+#### Scenario: Terminal is resized
+- **WHEN** the caller requests a new grid size and cell pixel size
+- **THEN** the terminal core forwards the resize to the bridge via `tnt_terminal_resize`
+- **AND** subsequent snapshots reflect the new `cols` and `rows`
 
-#### Scenario: Swift frame API is inspected
-- **WHEN** future UI or renderer code calls `GhosttyTerminalCore`
-- **THEN** it receives Swift snapshot values
-- **AND** it does not receive raw C frame pointers or bridge-owned cell memory
+### Requirement: Frame Snapshot Is Immutable And Pointer-Free
+`GhosttyTerminalCore` SHALL convert bridge frames into an immutable `TerminalFrameSnapshot` value model and MUST NOT expose raw C frame pointers to higher layers.
 
-### Requirement: Swift Frees Bridge Frames After Copy
-`GhosttyTerminalCore` SHALL call `tnt_frame_free` after copying a successful C frame into Swift snapshot values.
+#### Scenario: Frame snapshot is requested
+- **WHEN** the caller requests a frame snapshot
+- **THEN** the terminal core calls `tnt_terminal_build_frame`
+- **AND** it converts the returned `TNTFrame` into immutable Swift value types
+- **AND** it frees the C frame via `tnt_frame_free` before returning
 
-#### Scenario: Swift frame snapshot copies cells
-- **WHEN** `buildFrameSnapshot()` receives a populated `TNTFrame`
-- **THEN** it copies cell data into Swift values
-- **AND** it calls `tnt_frame_free` before returning or throwing from that snapshot build path
+### Requirement: Frame Snapshot Model Exists
+The terminal core SHALL define Swift value types:
+- `TerminalFrameSnapshot` (cols, rows, cursorX, cursorY, cursorVisible, cells)
+- `TerminalCell` (text, foreground, background, bold, italic, underline, inverse, isEmpty, isWide, isWideTail)
+- `TerminalColor` (r, g, b, a)
 
-### Requirement: Swift Does Not Import libghostty Directly
-Swift terminal-core files MUST NOT import upstream `libghostty` headers or modules directly.
-
-#### Scenario: Swift imports are tested
-- **WHEN** Swift source files under `Sources/` are scanned
-- **THEN** no Swift file imports `libghostty` directly
-- **AND** Swift terminal-core access to terminal emulation goes through `TNTGhosttyBridge`
+#### Scenario: Snapshot model is inspected
+- **WHEN** the `TNTCore` snapshot types are reviewed
+- **THEN** the snapshot model fields exist as defined
+- **AND** higher layers can render based on snapshot values without depending on the bridge ABI

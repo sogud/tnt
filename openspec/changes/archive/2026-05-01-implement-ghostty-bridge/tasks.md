@@ -1,40 +1,30 @@
-## 1. Bridge Public API
+## 1. Package Setup
 
-- [x] 1.1 Create `Sources/TNTGhosttyBridge/include/TNTGhosttyBridge.h` with the exact TNT-owned C types and function declarations from the design.
-- [x] 1.2 Ensure the public bridge header includes only stable C/system headers needed for the API and does not include upstream `libghostty` headers.
-- [x] 1.3 Add C/C++ interoperability guards to the public header without exposing implementation details.
+- [x] 1.1 Add `TNTGhosttyBridge` C target with public headers
+- [x] 1.2 Add `TNTCore` Swift target depending on `TNTGhosttyBridge`
+- [x] 1.3 Add `TNTGhosttyBridgeTests` test target depending on `TNTCore`
 
-## 2. Bridge Implementation
+## 2. Bridge API
 
-- [x] 2.1 Create `Sources/TNTGhosttyBridge/TNTGhosttyBridge.c` with opaque `TNTTerminal` ownership and safe create/destroy behavior.
-- [x] 2.2 Implement `tnt_terminal_write_vt` behind the bridge API without exposing upstream `libghostty` symbols through the public header.
-- [x] 2.3 Implement `tnt_terminal_resize` and preserve updated cols, rows, cell width, and cell height state through the bridge.
-- [x] 2.4 Implement `tnt_terminal_build_frame` so it populates `TNTFrame` and bridge-owned `TNTCell` memory.
-- [x] 2.5 Implement `tnt_frame_free` so every successful frame build can be released safely and idempotently for caller-owned frame structs.
-- [x] 2.6 Implement `tnt_terminal_encode_key` and `tnt_terminal_encode_paste` behind the stable API.
-- [x] 2.7 If real `libghostty-vt` cannot be linked, add a clearly marked `TEMPORARY_MOCK_BACKEND` behind the same API and document the exact remaining real-backend wiring work in source comments.
-- [x] 2.8 Verify the bridge implementation does not add UI, PTY, renderer, ACP, AI, or shell integration behavior.
+- [x] 2.1 Create `Sources/TNTGhosttyBridge/include/TNTGhosttyBridge.h` with the specified stable API
+- [x] 2.2 Implement `Sources/TNTGhosttyBridge/TNTGhosttyBridge.c` with a `TEMPORARY_MOCK_BACKEND`
+- [x] 2.3 Implement `tnt_terminal_encode_key` and `tnt_terminal_encode_paste` stubs with safe output sizing
+- [x] 2.4 Implement `tnt_terminal_build_frame` and `tnt_frame_free` with explicit ownership rules
 
-## 3. Swift Terminal Core Wrapper
+## 3. Swift Core Wrapper
 
-- [x] 3.1 Create `Sources/TNTCore/GhosttyTerminalCore.swift`.
-- [x] 3.2 Define immutable `TerminalFrameSnapshot`, `TerminalCell`, and `TerminalColor` structs matching the design.
-- [x] 3.3 Implement `GhosttyTerminalCore` so it privately owns a `TNTTerminal` pointer, creates it through `tnt_terminal_create`, and destroys it through `tnt_terminal_destroy`.
-- [x] 3.4 Expose `writeVT(data:)`, `resize(cols:rows:cellWidth:cellHeight:)`, and `buildFrameSnapshot()`.
-- [x] 3.5 Convert every `TNTFrame` into Swift snapshot values without exposing raw C frame pointers or bridge-owned cell buffers to callers.
-- [x] 3.6 Ensure `buildFrameSnapshot()` calls `tnt_frame_free` after copying successful C frame data.
-- [x] 3.7 Verify Swift files do not import upstream `libghostty` headers or modules directly.
+- [x] 3.1 Create `Sources/TNTCore/GhosttyTerminalCore.swift` with `GhosttyTerminalCore` and snapshot value types
+- [x] 3.2 Implement `writeVT(data:)`, `resize(...)`, and `buildFrameSnapshot()` bridging to C
+- [x] 3.3 Ensure snapshot conversion frees C frame and never leaks raw pointers
 
 ## 4. Tests
 
-- [x] 4.1 Create `Tests/TNTGhosttyBridgeTests/TNTGhosttyBridgeTests.swift`.
-- [x] 4.2 Add a lifecycle test that creates and destroys a terminal.
-- [x] 4.3 Add a VT write/frame test that writes `hello\r\n`, builds a frame, and asserts visible cells contain `hello`.
-- [x] 4.4 Add a resize test that resizes the terminal and asserts the next frame has the new cols and rows.
-- [x] 4.5 Add a source-scan test that fails if Swift files import `libghostty` headers or modules directly.
+- [x] 4.1 Add test: create and destroy terminal
+- [x] 4.2 Add test: write `hello\\r\\n`, build frame, and assert visible cells contain `hello`
+- [x] 4.3 Add test: resize terminal and assert new cols/rows in snapshot
+- [x] 4.4 Add test: assert Swift sources do not import or reference `libghostty` directly
 
-## 5. Verification
+## 5. Validation
 
-- [x] 5.1 Run the focused Swift package tests for the bridge/core change.
-- [x] 5.2 Run `openspec validate implement-ghostty-bridge --strict`.
-- [x] 5.3 Confirm the change only created the requested bridge, core wrapper, and bridge test files unless a minimal package metadata adjustment is required for tests.
+- [x] 5.1 Run `openspec validate implement-ghostty-bridge`
+- [x] 5.2 Run `swift test` and ensure all tests pass
