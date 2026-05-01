@@ -1,5 +1,6 @@
 import Foundation
 import TNTConfig
+import TNTSafety
 
 public enum TNTCLI {
     public static func run(
@@ -32,35 +33,69 @@ public enum TNTCLI {
     }
 
     private static func doctor(args: [String], stdout: (String) -> Void, stderr: (String) -> Void) -> Int32 {
+        var hasErrors = false
+
+        let ghosttyPath = defaultGhosttyConfigPath()
+        if FileManager.default.fileExists(atPath: ghosttyPath) {
+            stdout("config.ghostty: OK (\(ghosttyPath))")
+        } else {
+            stderr("config.ghostty: MISSING (\(ghosttyPath))")
+            hasErrors = true
+        }
+
         let result = TNTConfigLoader.load()
-        for item in result.diagnostics.items {
-            let line = "[\(item.severity.rawValue)] \(item.message)"
-            (item.severity == .error ? stderr : stdout)(line)
-        }
-
-        guard let cfg = result.config else {
-            stderr("Config is missing or invalid.")
-            return 2
-        }
-
-        let registry = AgentRegistry(agents: cfg.agents)
-        let availability = registry.availability()
-
-        if availability.isEmpty {
-            stderr("No agents configured in tnt.toml ([[agents]]).")
-            return 3
-        }
-
-        var exit: Int32 = 0
-        for a in availability {
-            if a.isAvailable {
-                stdout("agent \(a.agent.id): OK (\(a.resolvedPath ?? a.agent.command))")
-            } else {
-                stderr("agent \(a.agent.id): MISSING (\(a.agent.command))")
-                if let diag = a.diagnostic { stderr("  \(diag)") }
-                exit = 4
+        if let cfg = result.config {
+            stdout("tnt.toml: OK")
+            for item in result.diagnostics.items {
+                let line = "[\(item.severity.rawValue)] \(item.message)"
+                (item.severity == .error ? stderr : stdout)(line)
+                if item.severity == .error { hasErrors = true }
             }
+
+            let policy = SafetyPolicy.fromConfig(cfg.safety)
+            stdout("safety:")
+            stdout("  confirm_run_command = \(policy.confirmRunCommand)")
+            stdout("  confirm_file_edit  = \(policy.confirmFileEdit)")
+            stdout("  confirm_high_risk  = \(policy.confirmHighRisk)")
+
+            let registry = AgentRegistry(agents: cfg.agents)
+            let availability = registry.availability()
+
+            if availability.isEmpty {
+                stderr("agents: NONE (configure [[agents]] in tnt.toml)")
+                hasErrors = true
+            } else {
+                stdout("agents:")
+                for a in availability {
+                    if a.isAvailable {
+                        stdout("  [OK] \(a.agent.id) (\(a.agent.name)): \(a.resolvedPath ?? a.agent.command)")
+                    } else {
+                        stderr("  [MISSING] \(a.agent.id) (\(a.agent.name)): \(a.agent.command)")
+                        if let diag = a.diagnostic { stderr("    \(diag)") }
+                        hasErrors = true
+                    }
+                }
+            }
+        } else {
+            let defaultPath = TNTConfigLoader.defaultConfigPath()
+            stderr("tnt.toml: MISSING OR INVALID (\(defaultPath))")
+            for item in result.diagnostics.items {
+                let line = "[\(item.severity.rawValue)] \(item.message)"
+                (item.severity == .error ? stderr : stdout)(line)
+            }
+            let policy = SafetyPolicy.safeDefaults()
+            stdout("safety:")
+            stdout("  confirm_run_command = \(policy.confirmRunCommand)")
+            stdout("  confirm_file_edit  = \(policy.confirmFileEdit)")
+            stdout("  confirm_high_risk  = \(policy.confirmHighRisk)")
+            hasErrors = true
         }
-        return exit
+
+        return hasErrors ? 1 : 0
     }
+}
+
+private func defaultGhosttyConfigPath(fileManager: FileManager = .default) -> String {
+    let home = fileManager.homeDirectoryForCurrentUser.path
+    return (home as NSString).appendingPathComponent(".config/tnt/config.ghostty")
 }
