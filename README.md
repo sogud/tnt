@@ -6,9 +6,9 @@ The terminal is the primary UI. AI is exposed through one small AI Mode surface,
 
 ## Current Status
 
-This repository is currently a bootstrap skeleton. It defines the intended module boundaries and project rules before runtime implementation begins.
+TNT currently provides a native AppKit terminal shell with macOS PTY execution, a CoreGraphics/CoreText renderer, editable Settings, one AI Mode surface, and minimal native terminal organization primitives.
 
-There is no working terminal, PTY session, renderer, ACP transport, AI loop, shell integration, or fake terminal UI in this change.
+Terminal organization is intentionally thin: TNT uses AppKit for native windows, tabs, and split panes, while terminal emulation remains behind `TNTGhosttyBridge`.
 
 ## MVP Scope
 
@@ -17,9 +17,10 @@ There is no working terminal, PTY session, renderer, ACP transport, AI loop, she
 - One visible AI Mode, opened by the configured AI Mode keybinding.
 - ACP client support for external coding agents.
 - PermissionGate enforcement for agent-requested commands and file edits.
-- `libghostty-vt` based terminal emulation through the `TNTGhosttyBridge` C boundary.
+- `libghostty` embedded through the `TNTGhosttyBridge` C boundary, with VT emulation and terminal state powered by `libghostty-vt`.
 - macOS PTY APIs for local shell execution.
 - CoreGraphics and CoreText for the first renderer.
+- Native terminal windows, tabs, and split panes as terminal organization primitives.
 - Two user-facing configuration files:
   - `~/.config/tnt/config.ghostty` for terminal appearance and behavior.
   - `~/.config/tnt/tnt.toml` for UI, keybindings, AI, ACP agents, and safety policy.
@@ -36,13 +37,26 @@ TNT is not:
 - A WebView terminal.
 - A full coding-agent implementation in the MVP.
 - A Metal renderer in the MVP.
+- A custom terminal multiplexer UI when native AppKit primitives are sufficient.
+
+## Terminal Organization
+
+TNT keeps terminal organization native and minimal:
+
+- `Cmd+N`: new terminal window.
+- `Cmd+T`: new native terminal tab.
+- `Cmd+D`: split the focused pane to the right.
+- `Cmd+Shift+D`: split the focused pane down.
+- `Cmd+W`: close the focused split pane, or close the window/tab when only one pane remains.
+
+Each pane owns an independent `TerminalSurfaceView`, `TerminalSession`, PTY-backed shell, and Ghostty-backed terminal state through the existing TNT boundaries. TNT does not create tabs or splits by injecting `tmux`, `zellij`, or shell commands into the PTY.
 
 ## Repository Layout
 
 - `Package.swift` reserves the intended Swift package target boundaries.
 - `Sources/TNTApp` owns future AppKit app code.
 - `Sources/TNTCore` owns future terminal core orchestration.
-- `Sources/TNTGhosttyBridge` owns the future C bridge to `libghostty-vt`.
+- `Sources/TNTGhosttyBridge` owns the future C bridge to the `libghostty` C API surface used by TNT, including VT emulation and terminal state powered by `libghostty-vt`.
 - `Sources/TNTRenderer` owns future CoreGraphics/CoreText rendering.
 - `Sources/TNTACP` owns future ACP client transport and lifecycle.
 - `Sources/TNTConfig` owns future `config.ghostty` and `tnt.toml` loading.
@@ -54,3 +68,23 @@ TNT is not:
 ## Bootstrap Constraints
 
 The skeleton intentionally avoids runtime behavior. Future changes should add implementation behind the existing module boundaries and keep agent effects behind PermissionGate.
+
+
+## Ghostty Embedding Architecture
+
+TNT is not a Ghostty fork. TNT embeds Ghostty core through `libghostty` and keeps all Ghostty API access behind the TNT-owned C wrapper `TNTGhosttyBridge`.
+
+Architecture flow:
+
+```text
+Swift / AppKit
+  -> TNTGhosttyBridge
+  -> libghostty C API
+  -> libghostty-vt terminal emulation / state
+  -> frame snapshot
+  -> CoreText renderer
+```
+
+`libghostty` is the broader Ghostty embeddable terminal core library / C API surface used by TNT. `libghostty-vt` is the VT parsing, terminal emulation, and terminal state layer inside that Ghostty core. Swift code must not call `libghostty` or `libghostty-vt` APIs directly; Swift may only call `TNTGhosttyBridge`.
+
+TNT owns the native AppKit UI, PTY/session management, ACP client, PermissionGate, and configuration. Ghostty/libghostty owns terminal emulation primitives.

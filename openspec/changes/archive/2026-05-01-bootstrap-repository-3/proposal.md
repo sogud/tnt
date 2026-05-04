@@ -16,7 +16,7 @@ TNT needs a clean repository foundation before implementation starts so the prod
 
 - `product`: Defines TNT's product identity, MVP boundaries, and non-goals.
 - `minimal-ui`: Defines terminal-first AppKit UI behavior with one visible AI Mode.
-- `terminal-core`: Defines the terminal core boundary around `libghostty-vt` without direct Swift access.
+- `terminal-core`: Defines the terminal core boundary around embedded `libghostty`, with VT emulation and terminal state powered by `libghostty-vt`, without direct Swift access.
 - `ghostty-bridge`: Defines the C wrapper boundary named `TNTGhosttyBridge`.
 - `pty-session`: Defines macOS PTY shell execution boundaries.
 - `renderer`: Defines the MVP CoreGraphics/CoreText renderer boundary and excludes Metal.

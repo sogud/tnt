@@ -1,6 +1,20 @@
 import Foundation
 
 public struct TNTConfig: Sendable, Equatable {
+    public struct UI: Sendable, Equatable {
+        public enum Appearance: String, CaseIterable, Sendable, Equatable {
+            case system
+            case light
+            case dark
+        }
+
+        public var appearance: Appearance
+
+        public init(appearance: Appearance = .system) {
+            self.appearance = appearance
+        }
+    }
+
     public struct AI: Sendable, Equatable {
         public var enabled: Bool
         public var defaultAgentID: String?
@@ -51,11 +65,13 @@ public struct TNTConfig: Sendable, Equatable {
         }
     }
 
+    public var ui: UI
     public var ai: AI
     public var agents: [Agent]
     public var safety: Safety
 
-    public init(ai: AI = AI(), agents: [Agent] = [], safety: Safety = Safety()) {
+    public init(ui: UI = UI(), ai: AI = AI(), agents: [Agent] = [], safety: Safety = Safety()) {
+        self.ui = ui
         self.ai = ai
         self.agents = agents
         self.safety = safety
@@ -90,4 +106,3 @@ public struct TNTConfigDiagnostics: Sendable, Equatable {
         items.contains(where: { $0.severity == .error })
     }
 }
-

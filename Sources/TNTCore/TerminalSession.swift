@@ -17,17 +17,28 @@ public final class TerminalSession {
     private var rows: Int
     private let cellWidth: Int
     private let cellHeight: Int
+    private let snapshotPublishInterval: DispatchTimeInterval
+    private var snapshotPublishScheduled = false
+    private var hasPendingSnapshot = false
 
-    public init(initialCols: Int, initialRows: Int, cellWidth: Int, cellHeight: Int) {
+    public init(
+        initialCols: Int,
+        initialRows: Int,
+        cellWidth: Int,
+        cellHeight: Int,
+        outputRing: OutputRingBuffer = OutputRingBuffer(),
+        snapshotPublishInterval: DispatchTimeInterval = .milliseconds(16)
+    ) {
         self.cols = initialCols
         self.rows = initialRows
         self.cellWidth = cellWidth
         self.cellHeight = cellHeight
+        self.snapshotPublishInterval = snapshotPublishInterval
 
         self.queue = DispatchQueue(label: "tnt.terminal.session.\(id.uuidString)", qos: .userInitiated)
         self.pty = PTYController()
         self.terminal = GhosttyTerminalCore(cols: initialCols, rows: initialRows, cellWidth: cellWidth, cellHeight: cellHeight)
-        self.outputRing = OutputRingBuffer()
+        self.outputRing = outputRing
 
         self.pty.onRead = { [weak self] data in
             self?.handlePTYOutput(data)
@@ -35,7 +46,7 @@ public final class TerminalSession {
     }
 
     public func spawn(shell: String, cwd: String?, env: [String: String]) throws {
-        try pty.spawn(shell: shell, cwd: cwd, env: env)
+        try pty.spawn(shell: shell, cwd: cwd, env: env, initialCols: cols, initialRows: rows)
     }
 
     public func write(text: String) {
@@ -45,6 +56,9 @@ public final class TerminalSession {
 
     public func write(data: Data) {
         pty.write(data)
+        queue.async { [weak self] in
+            self?.requestSnapshotPublish(immediate: true)
+        }
     }
 
     public func resize(cols: Int, rows: Int) {
@@ -54,7 +68,7 @@ public final class TerminalSession {
             self.rows = rows
             self.pty.resize(cols: cols, rows: rows)
             _ = self.terminal.resize(cols: cols, rows: rows, cellWidth: self.cellWidth, cellHeight: self.cellHeight)
-            self.publishSnapshot()
+            self.requestSnapshotPublish(immediate: true)
         }
     }
 
@@ -67,8 +81,35 @@ public final class TerminalSession {
             guard let self else { return }
             self.outputRing.append(output: data)
             self.terminal.writeVT(data: data)
-            self.publishSnapshot()
+            self.requestSnapshotPublish(immediate: false)
         }
+    }
+
+    func ingestPTYOutputForTesting(_ data: Data) {
+        handlePTYOutput(data)
+    }
+
+    private func requestSnapshotPublish(immediate: Bool) {
+        hasPendingSnapshot = true
+
+        if immediate {
+            publishPendingSnapshot()
+            return
+        }
+
+        guard !snapshotPublishScheduled else { return }
+        snapshotPublishScheduled = true
+        queue.asyncAfter(deadline: .now() + snapshotPublishInterval) { [weak self] in
+            guard let self else { return }
+            self.snapshotPublishScheduled = false
+            self.publishPendingSnapshot()
+        }
+    }
+
+    private func publishPendingSnapshot() {
+        guard hasPendingSnapshot else { return }
+        hasPendingSnapshot = false
+        publishSnapshot()
     }
 
     private func publishSnapshot() {
@@ -76,4 +117,3 @@ public final class TerminalSession {
         onSnapshot?(snapshot)
     }
 }
-

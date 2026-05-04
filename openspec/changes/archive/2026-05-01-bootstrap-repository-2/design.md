@@ -8,7 +8,7 @@ This bootstrap repo is the contract-first foundation: it defines ownership bound
 - Only one visible AI Mode surface exists (opened via keybinding).
 - TNT hosts external ACP agents (it is not the agent brain in MVP).
 - All agent command execution and filesystem mutations must go through PermissionGate.
-- Swift must never call `libghostty` directly; all access must go through the `TNTGhosttyBridge` C wrapper boundary.
+- Swift must never call `libghostty` or `libghostty-vt` directly; all Ghostty access must go through the `TNTGhosttyBridge` C wrapper boundary.
 - Terminal rendering must never wait for AI/ACP/context/safety work.
 
 ## Goals / Non-Goals

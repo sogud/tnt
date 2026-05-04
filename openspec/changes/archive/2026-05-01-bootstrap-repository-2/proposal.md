@@ -16,7 +16,7 @@ TNT needs a clean, enforceable starting point that captures its product boundari
 - `product`: Product identity, non-goals, and MVP agent boundary.
 - `minimal-ui`: Terminal-first default UI and single visible AI Mode surface.
 - `terminal-core`: Terminal-core boundary rules and Swift isolation from libghostty.
-- `ghostty-bridge`: The required `TNTGhosttyBridge` C-wrapper boundary for all libghostty-vt access.
+- `ghostty-bridge`: The required `TNTGhosttyBridge` C-wrapper boundary for all `libghostty` access, including `libghostty-vt` terminal emulation/state.
 - `pty-session`: PTY ownership boundary and non-blocking rendering constraints.
 - `renderer`: CoreGraphics/CoreText renderer boundary and non-blocking constraints.
 - `config`: Two-file config ownership (`config.ghostty` and `tnt.toml`) and responsibilities.

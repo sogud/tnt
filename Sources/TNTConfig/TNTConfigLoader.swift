@@ -86,6 +86,14 @@ public enum TNTConfigLoader {
     }
 
     private static func decodeAndValidate(doc: TNTTOML.Document, configPath: String) throws -> TNTConfig {
+        var ui = TNTConfig.UI()
+        if let uiTable = doc.tables["ui"], let rawAppearance = uiTable.string("appearance") {
+            guard let appearance = TNTConfig.UI.Appearance(rawValue: rawAppearance) else {
+                throw LoadError.validationError(message: "ui.appearance must be 'system', 'light', or 'dark'")
+            }
+            ui.appearance = appearance
+        }
+
         var ai = TNTConfig.AI()
         ai.contextLines = defaultContextLines
 
@@ -135,7 +143,6 @@ public enum TNTConfigLoader {
             // Not fatal for running the app, but doctor should report it.
         }
 
-        return TNTConfig(ai: ai, agents: agents, safety: safety)
+        return TNTConfig(ui: ui, ai: ai, agents: agents, safety: safety)
     }
 }
-

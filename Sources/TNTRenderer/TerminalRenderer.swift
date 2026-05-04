@@ -2,17 +2,51 @@ import AppKit
 import CoreText
 import TNTCore
 
+public struct TerminalRenderTheme {
+    public var background: NSColor
+    public var defaultForeground: NSColor
+    public var cursor: NSColor
+
+    public init(background: NSColor, defaultForeground: NSColor, cursor: NSColor) {
+        self.background = background
+        self.defaultForeground = defaultForeground
+        self.cursor = cursor
+    }
+
+    public static let dark = TerminalRenderTheme(
+        background: NSColor(calibratedRed: 0.035, green: 0.036, blue: 0.034, alpha: 1),
+        defaultForeground: NSColor(calibratedWhite: 0.88, alpha: 1),
+        cursor: NSColor(calibratedWhite: 0.85, alpha: 0.8)
+    )
+
+    public static let light = TerminalRenderTheme(
+        background: NSColor(calibratedWhite: 0.98, alpha: 1),
+        defaultForeground: NSColor(calibratedWhite: 0.08, alpha: 1),
+        cursor: NSColor(calibratedWhite: 0.12, alpha: 0.8)
+    )
+}
+
 public final class TerminalRenderer {
     private let metrics: FontMetrics
-    private let runBuilder = TextRunBuilder()
+    private let runBuilder: TextRunBuilder
+    public var theme: TerminalRenderTheme {
+        didSet {
+            runBuilder.defaultForeground = theme.defaultForeground
+        }
+    }
 
-    public init(metrics: FontMetrics) {
+    public init(metrics: FontMetrics, theme: TerminalRenderTheme = .dark) {
         self.metrics = metrics
+        self.theme = theme
+        self.runBuilder = TextRunBuilder(defaultForeground: theme.defaultForeground)
     }
 
     public func draw(snapshot: TerminalFrameSnapshot, in rect: CGRect, ctx: CGContext) {
-        ctx.setFillColor(NSColor.black.cgColor)
+        ctx.setFillColor(theme.background.cgColor)
         ctx.fill(rect)
+
+        guard snapshot.cols > 0, snapshot.rows > 0 else { return }
+        guard snapshot.cells.count >= snapshot.cols * snapshot.rows else { return }
 
         drawCellBackgrounds(snapshot: snapshot, in: rect, ctx: ctx)
         drawText(snapshot: snapshot, in: rect, ctx: ctx)
@@ -31,7 +65,7 @@ public final class TerminalRenderer {
             let rowStart = row * cols
             for col in 0..<cols {
                 let cell = snapshot.cells[rowStart + col]
-                let bg = cell.background
+                let bg = cell.inverse ? cell.foreground : cell.background
                 if bg.r == 0, bg.g == 0, bg.b == 0, bg.a == 255 {
                     continue
                 }
@@ -104,7 +138,7 @@ public final class TerminalRenderer {
         let y = rect.maxY - CGFloat(cy + 1) * ch
         let cursorRect = CGRect(x: x, y: y, width: cw, height: ch)
 
-        ctx.setStrokeColor(NSColor(calibratedWhite: 0.85, alpha: 0.8).cgColor)
+        ctx.setStrokeColor(theme.cursor.cgColor)
         ctx.setLineWidth(1)
         ctx.stroke(cursorRect.insetBy(dx: 0.5, dy: 0.5))
     }

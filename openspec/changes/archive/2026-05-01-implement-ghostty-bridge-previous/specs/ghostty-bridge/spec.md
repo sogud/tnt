@@ -31,12 +31,12 @@ All `libghostty-vt` access MUST remain private to `TNTGhosttyBridge` implementat
 - **AND** the frame no longer exposes a valid cells pointer for caller use
 
 ### Requirement: Temporary Mock Backend Is Explicit
-If real `libghostty-vt` cannot be linked in this change, the bridge SHALL use only a clearly marked `TEMPORARY_MOCK_BACKEND` behind the same `TNTGhosttyBridge` API.
+If real `libghostty` cannot be linked in this change, including the `libghostty-vt` terminal emulation/state layer, the bridge SHALL use only a clearly marked `TEMPORARY_MOCK_BACKEND` behind the same `TNTGhosttyBridge` API.
 
 #### Scenario: Mock backend is used
-- **WHEN** `TNTGhosttyBridge.c` cannot link a real `libghostty-vt` backend
+- **WHEN** `TNTGhosttyBridge.c` cannot link a real `libghostty` backend using `libghostty-vt` for terminal emulation/state
 - **THEN** the implementation marks the substitute backend with `TEMPORARY_MOCK_BACKEND`
-- **AND** comments document what remains to wire the real `libghostty-vt` backend
+- **AND** comments document what remains to wire the real `libghostty` backend using `libghostty-vt` for terminal emulation/state
 - **AND** the public `TNTGhosttyBridge.h` API remains unchanged
 
 ### Requirement: Bridge Implementation Excludes Other Layers

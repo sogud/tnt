@@ -2,8 +2,35 @@
 
 import PackageDescription
 
-// Placeholder manifest only. It reserves TNT's intended module boundaries
-// without adding runnable app, CLI, terminal, renderer, ACP, or AI behavior.
+let ghosttyVTPrefix = Context.environment["TNT_GHOSTTY_VT_PREFIX"]
+let ghosttyVTIsEnabled = ghosttyVTPrefix?.isEmpty == false
+
+let ghosttyBridgeCSettings: [CSetting] = {
+    guard let ghosttyVTPrefix, !ghosttyVTPrefix.isEmpty else {
+        return [
+            .define("TNT_ALLOW_TEMPORARY_MOCK_BACKEND", to: "1")
+        ]
+    }
+    return [
+        .define("TNT_GHOSTTY_VT_ENABLED", to: "1"),
+        .unsafeFlags(["-I\(ghosttyVTPrefix)/include"])
+    ]
+}()
+
+let ghosttyBridgeLinkerSettings: [LinkerSetting] = {
+    guard let ghosttyVTPrefix, !ghosttyVTPrefix.isEmpty else {
+        return []
+    }
+    return [
+        .unsafeFlags([
+            "-L\(ghosttyVTPrefix)/lib",
+            "-lghostty-vt",
+            "-Xlinker", "-rpath",
+            "-Xlinker", "\(ghosttyVTPrefix)/lib"
+        ])
+    ]
+}()
+
 let package = Package(
     name: "TNT",
     defaultLocalization: "en",
@@ -35,7 +62,9 @@ let package = Package(
         .target(
             name: "TNTGhosttyBridge",
             path: "Sources/TNTGhosttyBridge",
-            publicHeadersPath: "include"
+            publicHeadersPath: "include",
+            cSettings: ghosttyBridgeCSettings,
+            linkerSettings: ghosttyBridgeLinkerSettings
         ),
         .target(name: "TNTRenderer", dependencies: ["TNTCore"]),
         .target(name: "TNTACP", dependencies: ["TNTConfig", "TNTSafety"]),
@@ -47,6 +76,7 @@ let package = Package(
         .testTarget(name: "TNTRendererTests", dependencies: ["TNTRenderer"]),
         .testTarget(name: "TNTACPTests", dependencies: ["TNTACP"]),
         .testTarget(name: "TNTConfigTests", dependencies: ["TNTConfig"]),
-        .testTarget(name: "TNTSafetyTests", dependencies: ["TNTSafety"])
+        .testTarget(name: "TNTSafetyTests", dependencies: ["TNTSafety"]),
+        .testTarget(name: "TNTAppSourceTests", dependencies: [])
     ]
 )

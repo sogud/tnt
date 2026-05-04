@@ -19,6 +19,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_ROOT/.build/release"
 APP_NAME="TNT"
 APP_BUNDLE="$PROJECT_ROOT/$APP_NAME.app"
+APP_ICON_SOURCE="$PROJECT_ROOT/assets/tnt.png"
 DMG_NAME="$APP_NAME-VERSION.dmg"
 
 # 默认值
@@ -89,6 +90,24 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 cp "$BUILD_DIR/tnt-app" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
+# 生成 App 图标
+if [[ -f "$APP_ICON_SOURCE" ]]; then
+    ICONSET="$APP_BUNDLE/Contents/Resources/TNT.iconset"
+    mkdir -p "$ICONSET"
+    sips -z 16 16 "$APP_ICON_SOURCE" --out "$ICONSET/icon_16x16.png" >/dev/null
+    sips -z 32 32 "$APP_ICON_SOURCE" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+    sips -z 32 32 "$APP_ICON_SOURCE" --out "$ICONSET/icon_32x32.png" >/dev/null
+    sips -z 64 64 "$APP_ICON_SOURCE" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+    sips -z 128 128 "$APP_ICON_SOURCE" --out "$ICONSET/icon_128x128.png" >/dev/null
+    sips -z 256 256 "$APP_ICON_SOURCE" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+    sips -z 256 256 "$APP_ICON_SOURCE" --out "$ICONSET/icon_256x256.png" >/dev/null
+    sips -z 512 512 "$APP_ICON_SOURCE" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+    sips -z 512 512 "$APP_ICON_SOURCE" --out "$ICONSET/icon_512x512.png" >/dev/null
+    sips -z 1024 1024 "$APP_ICON_SOURCE" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
+    iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/TNT.icns"
+    rm -rf "$ICONSET"
+fi
+
 # 创建 Info.plist
 cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -107,6 +126,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <string>$VERSION</string>
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
+    <key>CFBundleIconFile</key>
+    <string>TNT</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
@@ -186,7 +207,7 @@ if [[ "$UPLOAD" == "true" ]]; then
 
 ## 功能
 - Swift + AppKit 原生终端
-- libghostty-vt 核心
+- libghostty core via TNTGhosttyBridge; libghostty-vt VT/state layer
 - Cmd+K AI Mode
 - ACP Agent Host (Codex CLI 等)
 - posix_spawn PTY

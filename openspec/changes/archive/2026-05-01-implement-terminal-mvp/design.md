@@ -58,7 +58,7 @@
 
 ## Risks / Trade-offs
 
-- **[VT feature coverage]** A temporary/mock `TNTGhosttyBridge` backend may not support full-screen TUI apps (e.g., `vim`, `top`) → Keep the MVP functional for basic shell usage and structure the integration so a real `libghostty-vt` backend can replace the mock without changing Swift call sites.
+- **[VT feature coverage]** A temporary/mock `TNTGhosttyBridge` backend may not support full-screen TUI apps (e.g., `vim`, `top`) → Keep the MVP functional for basic shell usage and structure the integration so a real `libghostty` backend using `libghostty-vt` for terminal emulation/state can replace the mock without changing Swift call sites.
 - **[Concurrency]** Incorrect queue usage could cause data races between PTY read callbacks and snapshot building → Enforce that all bridge/core calls run on `TerminalSession.queue` and UI receives only immutable snapshots.
 - **[Performance]** Redrawing full grids on every update could be slow → Start with correctness; introduce basic coalescing (e.g., debounce to display refresh cadence) if needed without changing the core API.
 - **[Resize correctness]** PTY window size and core grid size can drift → Always drive both: `PTYController.resize` (TIOCSWINSZ) and `GhosttyTerminalCore.resize` on the same session queue.

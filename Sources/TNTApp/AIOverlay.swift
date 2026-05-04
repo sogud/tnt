@@ -4,6 +4,46 @@ import TNTConfig
 import TNTCore
 import TNTSafety
 
+private final class AIOverlayPromptField: NSTextField {
+    var onDismiss: (() -> Void)?
+    var onToggle: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isBordered = false
+        isBezeled = false
+        drawsBackground = false
+        textColor = NSColor.labelColor
+        placeholderString = "ask the agent"
+        font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        focusRingType = .none
+        cell?.usesSingleLineMode = true
+        cell?.wraps = false
+        cell?.isScrollable = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            onDismiss?()
+            return
+        }
+        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "k" {
+            onToggle?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss?()
+    }
+}
+
 final class AIOverlay: NSView {
     var onDismiss: (() -> Void)?
     var onToggle: (() -> Void)?
@@ -16,7 +56,7 @@ final class AIOverlay: NSView {
     private let eventsTextView = NSTextView(frame: .zero)
     private let eventsScroll = NSScrollView(frame: .zero)
 
-    private let promptField = NSTextField(frame: .zero)
+    private let promptField = AIOverlayPromptField(frame: .zero)
     private let sendButton = NSButton(title: "Send", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
 
@@ -31,7 +71,7 @@ final class AIOverlay: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.02, alpha: 0.94).cgColor
+        layer?.backgroundColor = NSColor.clear.cgColor
         setupSubviews()
         reloadConfig()
     }
@@ -76,6 +116,11 @@ final class AIOverlay: NSView {
     }
 
     private func setupSubviews() {
+        let panel = NSView(frame: .zero)
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.wantsLayer = true
+        panel.layer?.backgroundColor = NSColor(calibratedWhite: 0.02, alpha: 0.0).cgColor
+
         let topRow = NSStackView()
         topRow.orientation = .horizontal
         topRow.alignment = .centerY
@@ -86,68 +131,93 @@ final class AIOverlay: NSView {
         agentPopup.target = self
         agentPopup.action = #selector(agentChanged(_:))
 
-        statusLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        statusLabel.textColor = NSColor(calibratedWhite: 0.85, alpha: 1)
+        statusLabel.font = .systemFont(ofSize: 11, weight: .regular)
+        statusLabel.textColor = NSColor.tertiaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        topRow.addArrangedSubview(NSTextField(labelWithString: "Agent:"))
+        let agentLabel = NSTextField(labelWithString: "Agent")
+        agentLabel.font = .systemFont(ofSize: 11, weight: .regular)
+        agentLabel.textColor = NSColor.tertiaryLabelColor
+        topRow.addArrangedSubview(agentLabel)
         topRow.addArrangedSubview(agentPopup)
         topRow.addArrangedSubview(NSView())
         topRow.addArrangedSubview(statusLabel)
+        topRow.isHidden = true
 
         eventsTextView.isEditable = false
         eventsTextView.drawsBackground = false
-        eventsTextView.font = .systemFont(ofSize: 12, weight: .regular)
-        eventsTextView.textColor = NSColor(calibratedWhite: 0.9, alpha: 1)
+        eventsTextView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        eventsTextView.textColor = NSColor.labelColor
 
         eventsScroll.documentView = eventsTextView
         eventsScroll.hasVerticalScroller = true
         eventsScroll.drawsBackground = false
         eventsScroll.translatesAutoresizingMaskIntoConstraints = false
+        eventsScroll.isHidden = true
 
-        promptField.placeholderString = "Ask the agent…"
         promptField.translatesAutoresizingMaskIntoConstraints = false
         promptField.target = self
         promptField.action = #selector(submitPrompt(_:))
+        promptField.onDismiss = { [weak self] in
+            self?.onDismiss?()
+        }
+        promptField.onToggle = { [weak self] in
+            self?.onToggle?()
+        }
 
         sendButton.translatesAutoresizingMaskIntoConstraints = false
         sendButton.target = self
         sendButton.action = #selector(submitPrompt(_:))
+        sendButton.bezelStyle = .rounded
+        sendButton.controlSize = .regular
+        sendButton.isHidden = true
 
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
         cancelButton.target = self
         cancelButton.action = #selector(cancelPrompt(_:))
+        cancelButton.bezelStyle = .rounded
+        cancelButton.controlSize = .regular
+        cancelButton.isHidden = true
 
-        let bottomRow = NSStackView(views: [promptField, sendButton, cancelButton])
+        let promptPrefix = NSTextField(labelWithString: "ai >")
+        promptPrefix.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        promptPrefix.textColor = NSColor.secondaryLabelColor
+
+        let bottomRow = NSStackView(views: [promptPrefix, promptField, sendButton, cancelButton])
         bottomRow.orientation = .horizontal
         bottomRow.alignment = .centerY
-        bottomRow.spacing = 8
+        bottomRow.spacing = 6
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
 
-        addSubview(topRow)
-        addSubview(eventsScroll)
-        addSubview(bottomRow)
+        addSubview(panel)
+        panel.addSubview(topRow)
+        panel.addSubview(eventsScroll)
+        panel.addSubview(bottomRow)
 
         NSLayoutConstraint.activate([
-            topRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            topRow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            topRow.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            panel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            panel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            panel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            panel.heightAnchor.constraint(equalToConstant: 28),
 
-            eventsScroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            eventsScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            topRow.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
+            topRow.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
+            topRow.topAnchor.constraint(equalTo: panel.topAnchor, constant: 12),
+
+            eventsScroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
+            eventsScroll.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
             eventsScroll.topAnchor.constraint(equalTo: topRow.bottomAnchor, constant: 10),
 
-            bottomRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            bottomRow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            bottomRow.topAnchor.constraint(equalTo: eventsScroll.bottomAnchor, constant: 10),
-            bottomRow.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            bottomRow.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
+            bottomRow.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
+            bottomRow.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
 
-            promptField.heightAnchor.constraint(equalToConstant: 28),
+            promptField.heightAnchor.constraint(equalToConstant: 22),
             sendButton.widthAnchor.constraint(equalToConstant: 64),
             cancelButton.widthAnchor.constraint(equalToConstant: 72),
 
-            eventsScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120)
+            eventsScroll.heightAnchor.constraint(equalToConstant: 0)
         ])
     }
 
@@ -168,11 +238,11 @@ final class AIOverlay: NSView {
 
     private func updateStatus() {
         if configResult.diagnostics.hasErrors {
-            statusLabel.stringValue = configResult.diagnostics.items.map(\.message).joined(separator: " · ")
+            statusLabel.stringValue = "Config issue"
             return
         }
         guard let cfg = configResult.config else {
-            statusLabel.stringValue = "No config loaded (create ~/.config/tnt/tnt.toml)"
+            statusLabel.stringValue = ""
             return
         }
         let avail = AgentRegistry(agents: cfg.agents).availability()
@@ -254,7 +324,7 @@ final class AIOverlay: NSView {
 
     private func startBackendIfNeeded(agent: TNTConfig.Agent, resolvedCommandPath: String, cwd: String?) {
         let key = "\(agent.id)|\(resolvedCommandPath)|\(cwd ?? "")"
-        if let backend, activeAgentKey == key {
+        if backend != nil, activeAgentKey == key {
             return
         }
         streamTask?.cancel()

@@ -8,6 +8,12 @@
 extern "C" {
 #endif
 
+// Stable TNT-owned C ABI for Ghostty embedding.
+//
+// TNT embeds libghostty through this bridge. VT parsing, terminal emulation,
+// and terminal state are powered by libghostty-vt inside the Ghostty core.
+// Swift callers must not import or call libghostty or libghostty-vt directly;
+// Swift may only use the TNT-owned types and functions declared in this header.
 typedef struct TNTTerminal TNTTerminal;
 
 typedef struct {
@@ -102,4 +108,3 @@ size_t tnt_terminal_encode_paste(
 #ifdef __cplusplus
 }
 #endif
-

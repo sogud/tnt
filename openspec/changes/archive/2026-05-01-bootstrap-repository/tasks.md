@@ -9,7 +9,7 @@
 
 - [x] 2.1 Create `Sources/TNTApp` as the AppKit app ownership directory.
 - [x] 2.2 Create `Sources/TNTCore` as the terminal core orchestration ownership directory.
-- [x] 2.3 Create `Sources/TNTGhosttyBridge` as the C bridge ownership directory for future `libghostty-vt` access.
+- [x] 2.3 Create `Sources/TNTGhosttyBridge` as the C bridge ownership directory for future `libghostty` access, including VT emulation/state powered by `libghostty-vt`.
 - [x] 2.4 Create `Sources/TNTRenderer` as the CoreGraphics/CoreText renderer ownership directory.
 - [x] 2.5 Create `Sources/TNTACP` as the ACP client ownership directory.
 - [x] 2.6 Create `Sources/TNTConfig` as the `config.ghostty` and `tnt.toml` configuration ownership directory.

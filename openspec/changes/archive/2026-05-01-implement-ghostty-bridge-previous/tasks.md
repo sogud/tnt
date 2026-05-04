@@ -12,7 +12,7 @@
 - [x] 2.4 Implement `tnt_terminal_build_frame` so it populates `TNTFrame` and bridge-owned `TNTCell` memory.
 - [x] 2.5 Implement `tnt_frame_free` so every successful frame build can be released safely and idempotently for caller-owned frame structs.
 - [x] 2.6 Implement `tnt_terminal_encode_key` and `tnt_terminal_encode_paste` behind the stable API.
-- [x] 2.7 If real `libghostty-vt` cannot be linked, add a clearly marked `TEMPORARY_MOCK_BACKEND` behind the same API and document the exact remaining real-backend wiring work in source comments.
+- [x] 2.7 If real `libghostty` cannot be linked, including the `libghostty-vt` terminal emulation/state layer, add a clearly marked `TEMPORARY_MOCK_BACKEND` behind the same API and document the exact remaining real-backend wiring work in source comments.
 - [x] 2.8 Verify the bridge implementation does not add UI, PTY, renderer, ACP, AI, or shell integration behavior.
 
 ## 3. Swift Terminal Core Wrapper

@@ -3,13 +3,12 @@ import TNTCore
 import TNTRenderer
 
 final class MainWindowController: NSWindowController {
-    private let terminalSurfaceView = TerminalSurfaceView(frame: .zero)
-    private let topBar = MinimalTopBar()
+    private let container = NSView(frame: .zero)
+    private let terminalLayoutController = TerminalLayoutController()
     private let bottomBar = BottomHintBar()
-
     private let aiOverlay = AIOverlay()
 
-    private var terminalSession: TerminalSession?
+    var onClose: ((MainWindowController) -> Void)?
 
     init() {
         let window = NSWindow(
@@ -20,9 +19,27 @@ final class MainWindowController: NSWindowController {
         )
         window.title = "TNT"
         window.isReleasedWhenClosed = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .unifiedCompact
+        window.backgroundColor = Self.terminalTheme(for: window.effectiveAppearance).background
+        window.minSize = NSSize(width: 720, height: 440)
+        window.tabbingMode = .preferred
+        window.tabbingIdentifier = "TNT.TerminalWindow"
 
         super.init(window: window)
+        window.delegate = self
         setupContent()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appearanceDidChange(_:)),
+            name: AppAppearanceController.didChangeNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     @available(*, unavailable)
@@ -34,55 +51,65 @@ final class MainWindowController: NSWindowController {
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
         window?.contentView?.layoutSubtreeIfNeeded()
-        terminalSurfaceView.windowDidBecomeKey()
-        startSessionIfNeeded()
+        terminalLayoutController.startAllPanes()
+        terminalLayoutController.focusTerminal()
     }
 
     func toggleAIOverlay() {
         aiOverlay.isHidden.toggle()
         if aiOverlay.isHidden {
             aiOverlay.deactivate()
-            terminalSurfaceView.windowDidBecomeKey()
+            terminalLayoutController.focusTerminal()
         } else {
-            aiOverlay.activate(session: terminalSession)
+            aiOverlay.activate(session: terminalLayoutController.focusedSession)
             aiOverlay.focusPrompt()
         }
+    }
+
+    func splitFocusedPaneRight() {
+        terminalLayoutController.splitFocused(.right)
+    }
+
+    func splitFocusedPaneDown() {
+        terminalLayoutController.splitFocused(.down)
+    }
+
+    func closeFocusedPaneOrWindow() {
+        if terminalLayoutController.closeFocusedPane() {
+            return
+        }
+        window?.performClose(nil)
     }
 
     private func setupContent() {
         guard let window else { return }
 
-        let container = NSView(frame: .zero)
         container.translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
         window.contentView = container
 
-        topBar.translatesAutoresizingMaskIntoConstraints = false
-        terminalSurfaceView.translatesAutoresizingMaskIntoConstraints = false
+        addChild(terminalLayoutController)
+        terminalLayoutController.view.translatesAutoresizingMaskIntoConstraints = false
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
         aiOverlay.translatesAutoresizingMaskIntoConstraints = false
 
-        container.addSubview(topBar)
-        container.addSubview(terminalSurfaceView)
+        container.addSubview(terminalLayoutController.view)
         container.addSubview(bottomBar)
         container.addSubview(aiOverlay)
 
         NSLayoutConstraint.activate([
-            topBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            topBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            topBar.topAnchor.constraint(equalTo: container.topAnchor),
-
             bottomBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             bottomBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             bottomBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
 
-            terminalSurfaceView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            terminalSurfaceView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            terminalSurfaceView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            terminalSurfaceView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
+            terminalLayoutController.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            terminalLayoutController.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            terminalLayoutController.view.topAnchor.constraint(equalTo: container.topAnchor),
+            terminalLayoutController.view.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
 
             aiOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             aiOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            aiOverlay.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            aiOverlay.topAnchor.constraint(equalTo: container.topAnchor),
             aiOverlay.bottomAnchor.constraint(equalTo: bottomBar.topAnchor)
         ])
 
@@ -90,41 +117,42 @@ final class MainWindowController: NSWindowController {
         aiOverlay.onDismiss = { [weak self] in
             self?.aiOverlay.isHidden = true
             self?.aiOverlay.deactivate()
-            self?.terminalSurfaceView.windowDidBecomeKey()
+            self?.terminalLayoutController.focusTerminal()
         }
         aiOverlay.onToggle = { [weak self] in
             self?.toggleAIOverlay()
         }
+        applyAppearance()
     }
 
-    private func startSessionIfNeeded() {
-        guard terminalSession == nil else { return }
+    private func applyAppearance() {
+        let theme = Self.terminalTheme(for: window?.effectiveAppearance)
+        window?.backgroundColor = theme.background
+        container.layer?.backgroundColor = theme.background.cgColor
+        bottomBar.applyAppearance()
+        terminalLayoutController.applyAppearance()
+    }
 
-        let metrics = FontMetrics.defaultMetrics()
-        let grid = terminalSurfaceView.proposedGridSize(metrics: metrics)
+    @objc private func appearanceDidChange(_ notification: Notification) {
+        applyAppearance()
+    }
 
-        let session = TerminalSession(
-            initialCols: max(10, grid.cols),
-            initialRows: max(4, grid.rows),
-            cellWidth: metrics.cellWidthPx,
-            cellHeight: metrics.cellHeightPx
-        )
+    private static func terminalTheme(for appearance: NSAppearance?) -> TerminalRenderTheme {
+        AppAppearanceController.isDark(appearance) ? .dark : .light
+    }
+}
 
-        session.onSnapshot = { [weak self] snapshot in
-            DispatchQueue.main.async {
-                self?.terminalSurfaceView.updateSnapshot(snapshot)
-            }
-        }
+extension MainWindowController: NSWindowDelegate {
+    func windowDidBecomeKey(_ notification: Notification) {
+        terminalLayoutController.focusTerminal()
+    }
 
-        do {
-            let env = ProcessInfo.processInfo.environment
-            let shell = env["SHELL"] ?? "/bin/zsh"
-            try session.spawn(shell: shell, cwd: nil, env: env)
-        } catch {
-            terminalSurfaceView.showError("Failed to start shell: \(error)")
-        }
+    func windowDidBecomeMain(_ notification: Notification) {
+        terminalLayoutController.focusTerminal()
+    }
 
-        terminalSurfaceView.attach(session: session, metrics: metrics)
-        terminalSession = session
+    func windowWillClose(_ notification: Notification) {
+        terminalLayoutController.terminateAll()
+        onClose?(self)
     }
 }

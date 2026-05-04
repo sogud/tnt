@@ -96,6 +96,7 @@ public final class GhosttyTerminalCore {
 
         let cols = Int(frame.cols)
         let rows = Int(frame.rows)
+        guard cols > 0, rows > 0, cols <= Int.max / rows else { return nil }
         let cellCount = cols * rows
         guard let base = frame.cells else { return nil }
 

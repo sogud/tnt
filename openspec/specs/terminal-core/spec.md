@@ -4,15 +4,15 @@
 TBD - created by archiving change bootstrap-repository. Update Purpose after archive.
 ## Requirements
 ### Requirement: Terminal Core Uses libghostty-vt
-TNT SHALL use `libghostty-vt` as the terminal core for terminal emulation.
+TNT SHALL embed `libghostty` through `TNTGhosttyBridge`; VT emulation and terminal state SHALL be powered by `libghostty-vt`.
 
 #### Scenario: Terminal core implementation is reviewed
 - **WHEN** terminal emulation work is implemented
-- **THEN** the terminal core delegates terminal emulation to `libghostty-vt`
+- **THEN** the terminal core reaches Ghostty only through `TNTGhosttyBridge`, and VT emulation/state are provided by `libghostty-vt` inside `libghostty`
 - **AND** TNT does not implement a separate terminal emulator for MVP
 
 ### Requirement: Swift Isolation From libghostty
-Swift modules MUST NOT import or call `libghostty` APIs directly.
+Swift modules MUST NOT import or call `libghostty` or `libghostty-vt` APIs directly. Swift may only call `TNTGhosttyBridge`.
 
 #### Scenario: Swift source imports are reviewed
 - **WHEN** Swift source files are inspected

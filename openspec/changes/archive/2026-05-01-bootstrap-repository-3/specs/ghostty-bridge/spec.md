@@ -1,15 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: C Bridge Name
-All `libghostty-vt` access SHALL go through a C wrapper named `TNTGhosttyBridge`.
+All `libghostty` access SHALL go through a TNT-owned C wrapper named `TNTGhosttyBridge`; VT emulation and terminal state inside that Ghostty core SHALL be powered by `libghostty-vt`.
 
 #### Scenario: Bridge boundary is inspected
 - **WHEN** terminal-core integration code is reviewed
-- **THEN** `TNTGhosttyBridge` is the only wrapper boundary used for `libghostty-vt`
+- **THEN** `TNTGhosttyBridge` is the only wrapper boundary used for `libghostty` and the `libghostty-vt` terminal emulation/state layer
 - **AND** no alternate bridge name or direct library binding is introduced
 
 ### Requirement: Swift Calls Bridge Only
-Swift code SHALL call `TNTGhosttyBridge` APIs instead of `libghostty` APIs.
+Swift code SHALL call `TNTGhosttyBridge` APIs instead of `libghostty` or `libghostty-vt` APIs.
 
 #### Scenario: Swift bridge usage is inspected
 - **WHEN** Swift modules need terminal emulation services
@@ -25,9 +25,9 @@ The bootstrap repository SHALL include `Sources/TNTGhosttyBridge` and `Tests/TNT
 - **AND** the bridge test directory exists at `Tests/TNTGhosttyBridgeTests`
 
 ### Requirement: No Bridge Implementation In Bootstrap
-The bootstrap change MUST NOT implement actual `libghostty-vt` integration.
+The bootstrap change MUST NOT implement actual `libghostty` integration or direct `libghostty-vt` internals.
 
 #### Scenario: Bootstrap bridge files are inspected
 - **WHEN** the initial skeleton is reviewed
-- **THEN** no working `libghostty-vt` calls are present
+- **THEN** no working `libghostty` calls or direct `libghostty-vt` internals are present
 - **AND** future bridge implementation remains a separate change

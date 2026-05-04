@@ -14,9 +14,9 @@ TNT is Thinking Native Terminal: a minimal native macOS terminal and ACP client.
 
 ## Terminal Core And Rendering
 
-- Use `libghostty-vt` as the terminal emulation core when terminal emulation is implemented.
-- Route every `libghostty-vt` access through the C wrapper boundary named `TNTGhosttyBridge`.
-- Swift modules must not import, bind, or call `libghostty` APIs directly.
+- Embed `libghostty` through `TNTGhosttyBridge` when terminal emulation is implemented. The VT emulation and terminal state are powered by `libghostty-vt`.
+- Route every `libghostty` and `libghostty-vt` access through the TNT-owned C wrapper boundary named `TNTGhosttyBridge`.
+- Swift modules must not import, bind, or call `libghostty` or `libghostty-vt` APIs directly. Swift may only call `TNTGhosttyBridge`.
 - Use macOS PTY APIs for local shell execution.
 - Keep PTY ownership separate from rendering, ACP transport, configuration, and safety policy ownership.
 - Use CoreGraphics and CoreText for the MVP renderer.

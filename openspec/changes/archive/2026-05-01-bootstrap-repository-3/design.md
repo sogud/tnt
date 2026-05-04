@@ -10,7 +10,7 @@ The first change establishes the repository and OpenSpec contracts only. It crea
 
 - Create a minimal repository skeleton that future implementation can fill in without changing the intended module boundaries.
 - Keep Swift/AppKit as the macOS application stack.
-- Reserve `TNTGhosttyBridge` as the only access point to `libghostty-vt`.
+- Reserve `TNTGhosttyBridge` as the only access point to `libghostty`; VT emulation and terminal state remain powered by `libghostty-vt` inside the Ghostty core.
 - Reserve macOS PTY APIs as the shell execution path.
 - Reserve CoreGraphics/CoreText as the MVP renderer path.
 - Reserve ACP as the only MVP integration path for external coding agents.
@@ -41,9 +41,9 @@ The first change establishes the repository and OpenSpec contracts only. It crea
 
    Alternative considered: a single app target for the MVP. That would be faster to start but would blur the safety, rendering, and bridge boundaries that are central to the product definition.
 
-3. Route all `libghostty-vt` access through `Sources/TNTGhosttyBridge`.
+3. Route all `libghostty` access through `Sources/TNTGhosttyBridge`; do not bind Swift directly to `libghostty-vt` internals.
 
-   Swift code must never import or call `libghostty` APIs directly. The C wrapper creates a narrow ABI boundary and keeps libghostty integration replaceable and testable.
+   Swift code must never import or call `libghostty` or `libghostty-vt` APIs directly. Swift may only call `TNTGhosttyBridge`. The C wrapper creates a narrow ABI boundary and keeps libghostty integration replaceable and testable.
 
    Alternative considered: direct Swift interop with libghostty headers. That would violate the hard constraint and spread terminal-core coupling into Swift modules.
 

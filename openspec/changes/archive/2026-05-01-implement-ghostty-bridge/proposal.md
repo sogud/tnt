@@ -6,7 +6,7 @@ TNT needs a stable, TNT-owned boundary around `libghostty-vt` so terminal emulat
 
 - Introduce a new C bridge module `TNTGhosttyBridge` that exposes a TNT-owned, stable C API for terminal state and input encoding.
 - Add a Swift wrapper `GhosttyTerminalCore` that owns a `TNTTerminal*`, writes VT bytes, resizes, and converts C frames into immutable Swift snapshots.
-- Add a TEMPORARY mock backend behind the same bridge API when real `libghostty-vt` linking is not yet wired.
+- Add a TEMPORARY mock backend behind the same bridge API when real `libghostty` linking, including `libghostty-vt` is not yet wired.
 - Add unit tests covering create/destroy, writing `hello\r\n`, frame snapshot contents, resize behavior, and that Swift does not import `libghostty` headers.
 
 ## Capabilities

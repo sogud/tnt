@@ -60,6 +60,24 @@ TNT SHALL show a bottom hint that reads "Press Cmd+K for AI".
 - **THEN** a bottom hint bar is visible
 - **AND** it displays the text "Press Cmd+K for AI"
 
+### Requirement: Ghostty-Like Minimal Terminal Chrome
+TNT SHALL keep the main terminal window visually minimal: the terminal surface remains dominant, native title chrome is quiet, and persistent UI furniture is limited to subtle status/hint affordances.
+
+#### Scenario: Main window visual hierarchy is inspected
+- **WHEN** the terminal window is visible
+- **THEN** the terminal content is the dominant visual surface
+- **AND** no sidebar, dashboard, tab strip, or multi-mode toolbar competes with the terminal
+- **AND** any persistent hint chrome remains visually quieter than terminal output
+
+### Requirement: Native Settings Window
+TNT SHALL expose configuration through a native macOS Settings window without adding new top-level AI modes or alternate terminal surfaces.
+
+#### Scenario: Settings window is opened
+- **WHEN** the user opens Settings
+- **THEN** TNT shows a native utility window for `config.ghostty` and `tnt.toml` ownership
+- **AND** it does not expose Command, Explain, Fix, or Agent as separate top-level modes
+- **AND** it does not replace the terminal-first main window
+
 ### Requirement: Keyboard Input Routes To Terminal
 Normal key input and paste actions SHALL be routed to the running terminal session.
 
@@ -89,3 +107,10 @@ If a placeholder AI overlay is visible, Esc SHALL close it.
 - **THEN** the overlay is closed
 - **AND** focus returns to normal terminal input
 
+### Requirement: Settings Remains Auxiliary
+TNT Settings SHALL be an auxiliary native preferences window and MUST NOT become a dashboard, terminal replacement, or additional top-level AI mode.
+
+#### Scenario: Settings is used
+- **WHEN** the user opens and edits Settings
+- **THEN** the terminal-first main window remains the product's primary UI
+- **AND** Settings does not add tabs, splits, dashboards, or Command/Explain/Fix/Agent modes

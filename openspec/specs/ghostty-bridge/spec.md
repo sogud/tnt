@@ -4,15 +4,15 @@
 TBD - created by archiving change bootstrap-repository. Update Purpose after archive.
 ## Requirements
 ### Requirement: C Bridge Name
-All `libghostty-vt` access SHALL go through a C wrapper named `TNTGhosttyBridge`.
+All `libghostty` access SHALL go through a TNT-owned C wrapper named `TNTGhosttyBridge`; VT emulation and terminal state inside that Ghostty core SHALL be powered by `libghostty-vt`.
 
 #### Scenario: Bridge boundary is inspected
 - **WHEN** terminal-core integration code is reviewed
-- **THEN** `TNTGhosttyBridge` is the only wrapper boundary used for `libghostty-vt`
+- **THEN** `TNTGhosttyBridge` is the only wrapper boundary used for `libghostty` and the `libghostty-vt` terminal emulation/state layer
 - **AND** no alternate bridge name or direct library binding is introduced
 
 ### Requirement: Swift Calls Bridge Only
-Swift code SHALL call `TNTGhosttyBridge` APIs instead of `libghostty` APIs.
+Swift code SHALL call `TNTGhosttyBridge` APIs instead of `libghostty` or `libghostty-vt` APIs.
 
 #### Scenario: Swift bridge usage is inspected
 - **WHEN** Swift modules need terminal emulation services
@@ -58,10 +58,19 @@ When `tnt_terminal_build_frame` succeeds, the bridge SHALL allocate `TNTFrame.ce
 - **AND** the wrapper frees the buffer using `tnt_frame_free` without leaking memory
 
 ### Requirement: Temporary Mock Backend Is Allowed
-If real `libghostty-vt` cannot be linked, the bridge MAY use a `TEMPORARY_MOCK_BACKEND` behind the `TNTGhosttyBridge` API to satisfy compilation and tests. The mock backend MUST be clearly documented as temporary and MUST NOT be treated as the final terminal emulator.
+If real `libghostty` cannot be linked, including the `libghostty-vt` terminal emulation/state layer, the bridge MAY use a `TEMPORARY_MOCK_BACKEND` behind the `TNTGhosttyBridge` API to satisfy compilation and tests. The mock backend MUST be clearly documented as temporary and MUST NOT be treated as the final terminal emulator.
 
 #### Scenario: Real libghostty-vt is not yet wired
-- **WHEN** the project builds without linking `libghostty-vt`
+- **WHEN** the project builds without linking `libghostty`
 - **THEN** `TNTGhosttyBridge` still provides the stable API surface
 - **AND** a documented temporary backend is used to keep the bridge contract testable
 
+
+### Requirement: Ghostty Embedding Architecture Is Explicit
+TNT SHALL embed Ghostty core through `libghostty` behind `TNTGhosttyBridge`; `libghostty-vt` SHALL be described as the VT parsing, terminal emulation, and terminal state layer inside the Ghostty core rather than as the only direct TNT dependency.
+
+#### Scenario: Architecture boundary is documented
+- **WHEN** TNT architecture docs or specs describe the Ghostty dependency
+- **THEN** they describe the flow as Swift/AppKit to `TNTGhosttyBridge` to the `libghostty` C API to `libghostty-vt` terminal emulation/state to frame snapshots to the CoreText renderer
+- **AND** they state that TNT owns UI, PTY/session management, ACP client, PermissionGate, and config
+- **AND** they state that Ghostty/libghostty owns terminal emulation primitives

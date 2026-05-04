@@ -23,10 +23,10 @@ When `tnt_terminal_build_frame` succeeds, the bridge SHALL allocate `TNTFrame.ce
 - **AND** the wrapper frees the buffer using `tnt_frame_free` without leaking memory
 
 ### Requirement: Temporary Mock Backend Is Allowed
-If real `libghostty-vt` cannot be linked, the bridge MAY use a `TEMPORARY_MOCK_BACKEND` behind the `TNTGhosttyBridge` API to satisfy compilation and tests. The mock backend MUST be clearly documented as temporary and MUST NOT be treated as the final terminal emulator.
+If real `libghostty` cannot be linked, including the `libghostty-vt` terminal emulation/state layer, the bridge MAY use a `TEMPORARY_MOCK_BACKEND` behind the `TNTGhosttyBridge` API to satisfy compilation and tests. The mock backend MUST be clearly documented as temporary and MUST NOT be treated as the final terminal emulator.
 
 #### Scenario: Real libghostty-vt is not yet wired
-- **WHEN** the project builds without linking `libghostty-vt`
+- **WHEN** the project builds without linking `libghostty`
 - **THEN** `TNTGhosttyBridge` still provides the stable API surface
 - **AND** a documented temporary backend is used to keep the bridge contract testable
 
