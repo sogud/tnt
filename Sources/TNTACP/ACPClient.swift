@@ -1,5 +1,10 @@
 import Foundation
 
+private func acpClientDebugLog(_ message: @autoclosure () -> String) {
+    guard ProcessInfo.processInfo.environment["TNT_ACP_DEBUG"] == "1" else { return }
+    FileHandle.standardError.write(Data("[tnt-acp] \(message())\n".utf8))
+}
+
 public final class ACPClient: @unchecked Sendable {
     public enum ClientError: Error, CustomStringConvertible, Sendable, Equatable {
         case notStarted
@@ -19,23 +24,33 @@ public final class ACPClient: @unchecked Sendable {
     private let dispatchQueue = DispatchQueue(label: "tnt.acp.client.dispatch", qos: .userInitiated)
 
     private var stdoutTask: Task<Void, Never>?
+    private var stderrTask: Task<Void, Never>?
     private var nextID: Int = 1
     private var pending: [JSONRPC.MessageID: CheckedContinuation<JSONRPC.Response, Error>] = [:]
     private var isStarted = false
+    private let requestTimeout: TimeInterval = 20
 
     public init(transport: ACPProcessTransport = ACPProcessTransport()) {
         self.transport = transport
     }
 
+    deinit {
+        stop()
+    }
+
     public func start(commandPath: String, args: [String], cwd: String? = nil, environment: [String: String] = ProcessInfo.processInfo.environment) throws {
+        acpClientDebugLog("client start command=\(commandPath) args=\(args) cwd=\(cwd ?? "")")
         let config = ACPProcessTransport.Configuration(command: commandPath, args: args, environment: environment, currentDirectoryPath: cwd)
         try transport.start(config)
         isStarted = true
     }
 
     public func stop() {
+        acpClientDebugLog("client stop")
         stdoutTask?.cancel()
         stdoutTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
         transport.kill()
         isStarted = false
     }
@@ -48,24 +63,53 @@ public final class ACPClient: @unchecked Sendable {
             }
 
             stdoutTask?.cancel()
-            stdoutTask = Task.detached { [transport, dispatchQueue] in
+            stderrTask?.cancel()
+            stdoutTask = Task.detached { [weak self, transport, dispatchQueue] in
                 var framer = ACPMessageFramer()
                 for await chunk in transport.stdoutBytes() {
+                    acpClientDebugLog("client stdout chunk bytes=\(chunk.count)")
                     let bodies = framer.ingest(chunk)
+                    acpClientDebugLog("client framed bodies=\(bodies.count)")
                     for body in bodies {
                         do {
                             let msg = try JSONRPC.decode(body)
+                            acpClientDebugLog("client decoded message=\(msg)")
                             dispatchQueue.async {
+                                if case .response(let response) = msg {
+                                    continuation.yield(.notification(.init(method: "tnt/debug", params: AnySendable("received ACP response id \(response.id)"))))
+                                }
                                 continuation.yield(msg)
                             }
                         } catch {
+                            acpClientDebugLog("client decode error=\(error) body=\(String(data: body, encoding: .utf8) ?? "<non-utf8>")")
                             dispatchQueue.async {
                                 continuation.yield(.notification(.init(method: "tnt/error", params: AnySendable("decode_error: \(error)"))))
                             }
                         }
                     }
                 }
-                continuation.finish()
+                dispatchQueue.async {
+                    acpClientDebugLog("client stdout ended")
+                    if let self {
+                        let pending = Array(self.pending.values)
+                        self.pending.removeAll()
+                        for cont in pending {
+                            cont.resume(throwing: ClientError.transport("agent process exited"))
+                        }
+                    }
+                    continuation.finish()
+                }
+            }
+            stderrTask = Task.detached { [transport, dispatchQueue] in
+                for await chunk in transport.stderrBytes() {
+                    acpClientDebugLog("client stderr chunk bytes=\(chunk.count)")
+                    guard let text = String(data: chunk, encoding: .utf8)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines),
+                        !text.isEmpty else { continue }
+                    dispatchQueue.async {
+                        continuation.yield(.notification(.init(method: "tnt/stderr", params: AnySendable(text))))
+                    }
+                }
             }
 
             continuation.onTermination = { _ in
@@ -82,6 +126,7 @@ public final class ACPClient: @unchecked Sendable {
         let req = JSONRPC.Request(id: id, method: method, params: AnySendable(params))
         let payload = try JSONRPC.encodeRequest(req)
         let framed = frameNDJSON(payload)
+        acpClientDebugLog("client send request id=\(id) method=\(method)")
 
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<JSONRPC.Response, Error>) in
             dispatchQueue.async {
@@ -89,8 +134,15 @@ public final class ACPClient: @unchecked Sendable {
                 do {
                     try self.transport.write(framed)
                 } catch {
+                    acpClientDebugLog("client write failed id=\(id) method=\(method) error=\(error)")
                     self.pending.removeValue(forKey: id)
                     cont.resume(throwing: ClientError.transport(String(describing: error)))
+                    return
+                }
+                self.dispatchQueue.asyncAfter(deadline: .now() + self.requestTimeout) {
+                    guard let pending = self.pending.removeValue(forKey: id) else { return }
+                    acpClientDebugLog("client timeout id=\(id) method=\(method)")
+                    pending.resume(throwing: ClientError.rpc("\(method) timed out after \(Int(self.requestTimeout))s"))
                 }
             }
         }
@@ -114,7 +166,10 @@ public final class ACPClient: @unchecked Sendable {
         if case .response(let resp) = message {
             dispatchQueue.async {
                 if let cont = self.pending.removeValue(forKey: resp.id) {
+                    acpClientDebugLog("client matched response id=\(resp.id)")
                     cont.resume(returning: resp)
+                } else {
+                    acpClientDebugLog("client unmatched response id=\(resp.id)")
                 }
             }
         }

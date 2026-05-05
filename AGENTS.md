@@ -28,6 +28,8 @@ TNT is Thinking Native Terminal: a minimal native macOS terminal and ACP client.
 - Use ACP as the only MVP protocol for external coding agents.
 - Load ACP agents from `[[agents]]` entries in `~/.config/tnt/tnt.toml`.
 - Support `stdio` transport when ACP transport is implemented.
+- Treat registry-backed adapters such as Codex ACP as external ACP stdio processes, not TNT-owned agent logic.
+- Use ACP registry metadata only for discovery, installation, update, and diagnostics; `tnt.toml` remains the runtime source of configured agents.
 - Keep ACP client work independent from terminal rendering.
 - Do not add a hidden full coding-agent loop inside TNT for the MVP.
 

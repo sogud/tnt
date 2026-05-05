@@ -78,6 +78,122 @@ final class TNTConfigTests: XCTestCase {
     }
 }
 
+final class ACPRegistryTests: XCTestCase {
+    func testRegistryAgentParsingAndPlatformSelection() throws {
+        let json = Data("""
+        {
+          "id": "codex-acp",
+          "name": "Codex CLI",
+          "version": "0.12.0",
+          "description": "ACP adapter for OpenAI's coding assistant",
+          "repository": "https://github.com/zed-industries/codex-acp",
+          "distribution": {
+            "binary": {
+              "darwin-aarch64": {
+                "archive": "https://example.com/codex.tar.gz",
+                "cmd": "./codex-acp"
+              }
+            },
+            "npx": {
+              "package": "@zed-industries/codex-acp@0.12.0"
+            }
+          }
+        }
+        """.utf8)
+
+        let agent = try ACPRegistryClient.decodeAgent(data: json)
+        let selected = agent.binaryDistribution(for: ACPRegistryPlatform(identifier: "darwin-aarch64"))
+
+        XCTAssertEqual(agent.id, "codex-acp")
+        XCTAssertEqual(agent.name, "Codex CLI")
+        XCTAssertEqual(agent.distribution.npx?.package, "@zed-industries/codex-acp@0.12.0")
+        XCTAssertEqual(selected?.cmd, "./codex-acp")
+    }
+
+    func testRegistryIndexParsingSupportsAgentsArray() throws {
+        let json = Data("""
+        {
+          "agents": [
+            {
+              "id": "codex-acp",
+              "name": "Codex CLI",
+              "version": "0.12.0",
+              "distribution": { "binary": {} }
+            }
+          ]
+        }
+        """.utf8)
+
+        let agents = try ACPRegistryClient.decodeAgents(data: json)
+
+        XCTAssertEqual(agents.map(\.id), ["codex-acp"])
+    }
+
+    func testUnavailablePlatformHasNoDistribution() throws {
+        let agent = ACPRegistryAgent(
+            id: "codex-acp",
+            name: "Codex CLI",
+            version: "0.12.0",
+            distribution: ACPRegistryDistribution(binary: [
+                "linux-x86_64": ACPRegistryBinaryDistribution(archive: "https://example.com/linux.tar.gz", cmd: "./codex-acp")
+            ])
+        )
+
+        XCTAssertNil(agent.binaryDistribution(for: ACPRegistryPlatform(identifier: "darwin-aarch64")))
+    }
+
+    func testRegistryInstallConfigUpsertSerializesValidTOML() throws {
+        let dir = try makeTempDir()
+        var doc = SettingsDocument(configDirectory: dir.path)
+        let resultAgent = TNTConfig.Agent(id: "codex", name: "Codex", command: "/tmp/codex-acp")
+
+        let update = doc.upsertAgent(resultAgent)
+        guard case .success = update else {
+            return XCTFail("Expected upsert success, got \(update)")
+        }
+
+        let parsed = doc.parsedConfig()
+        guard case .success(let config) = parsed else {
+            return XCTFail("Expected valid config, got \(parsed)")
+        }
+        XCTAssertEqual(config.agents.first?.command, "/tmp/codex-acp")
+        XCTAssertEqual(config.ai.defaultAgentID, "codex")
+    }
+
+    func testFailedInstallPreservesExistingAdapter() async throws {
+        let root = try makeTempDir()
+        let platform = ACPRegistryPlatform(identifier: "darwin-aarch64")
+        let existingDir = root
+            .appendingPathComponent("codex-acp")
+            .appendingPathComponent("0.12.0")
+            .appendingPathComponent(platform.identifier)
+        try FileManager.default.createDirectory(at: existingDir, withIntermediateDirectories: true)
+        let existingExecutable = existingDir.appendingPathComponent("codex-acp")
+        try "existing".write(to: existingExecutable, atomically: true, encoding: .utf8)
+
+        let agent = ACPRegistryAgent(
+            id: "codex-acp",
+            name: "Codex CLI",
+            version: "0.12.0",
+            distribution: ACPRegistryDistribution(binary: [
+                platform.identifier: ACPRegistryBinaryDistribution(
+                    archive: root.appendingPathComponent("missing.tar.gz").absoluteString,
+                    cmd: "./codex-acp"
+                )
+            ])
+        )
+        let installer = ACPAgentInstaller(installRoot: root)
+
+        do {
+            _ = try await installer.install(agent: agent, platform: platform)
+            XCTFail("Expected install failure")
+        } catch {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: existingExecutable.path))
+            XCTAssertEqual(try String(contentsOf: existingExecutable, encoding: .utf8), "existing")
+        }
+    }
+}
+
 private func writeTempTOML(_ contents: String) throws -> String {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

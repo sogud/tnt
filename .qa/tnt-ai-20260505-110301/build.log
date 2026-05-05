@@ -1,0 +1,10 @@
+[0/1] Planning build
+Building for debugging...
+[0/3] Write swift-version--58304C5D6DBC2206.txt
+[2/4] Emitting module TNTConfig
+[3/5] Emitting module TNTSafety
+[4/6] Emitting module TNTACP
+[5/7] Emitting module TNTCore
+[6/8] Emitting module TNTRenderer
+[7/9] Emitting module TNTApp
+Build of product 'tnt-app' complete! (2.17s)

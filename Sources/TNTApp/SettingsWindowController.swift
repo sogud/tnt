@@ -36,6 +36,7 @@ final class SettingsWindowController: NSWindowController {
     private let aiEnabledSwitch = NSSwitch()
     private let defaultAgentPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let contextLinesField = NSTextField(string: "200")
+    private let aiShortcutField = NSTextField(string: "cmd+i")
 
     private let agentPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let agentIDField = NSTextField(string: "")
@@ -49,6 +50,7 @@ final class SettingsWindowController: NSWindowController {
 
     private let terminalTextView = NSTextView(frame: .zero)
     private let rawTextView = NSTextView(frame: .zero)
+    private var registryInstallTask: Task<Void, Never>?
 
     init() {
         let window = NSWindow(
@@ -229,11 +231,17 @@ final class SettingsWindowController: NSWindowController {
         contextLinesField.target = self
         contextLinesField.action = #selector(formChanged(_:))
 
+        aiShortcutField.stringValue = config.keybindings.aiMode
+        aiShortcutField.placeholderString = "cmd+i"
+        aiShortcutField.target = self
+        aiShortcutField.action = #selector(formChanged(_:))
+
         setContentStack([
             row("Appearance", appearancePopup),
             row("AI enabled", aiEnabledSwitch),
             row("Default agent", defaultAgentPopup),
             row("Context lines", contextLinesField),
+            row("AI shortcut", aiShortcutField),
             note("General settings are written to ~/.config/tnt/tnt.toml.")
         ])
     }
@@ -248,11 +256,13 @@ final class SettingsWindowController: NSWindowController {
             field.action = #selector(agentFormChanged(_:))
         }
 
+        let installCodex = NSButton(title: "Install/Update Codex", target: self, action: #selector(installCodexClicked(_:)))
         let add = NSButton(title: "Add Agent", target: self, action: #selector(addAgentClicked(_:)))
         let remove = NSButton(title: "Remove", target: self, action: #selector(removeAgentClicked(_:)))
+        installCodex.bezelStyle = .rounded
         add.bezelStyle = .rounded
         remove.bezelStyle = .rounded
-        let buttons = NSStackView(views: [add, remove])
+        let buttons = NSStackView(views: [installCodex, add, remove])
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
@@ -263,6 +273,7 @@ final class SettingsWindowController: NSWindowController {
             row("Command", agentCommandField),
             row("Args", agentArgsField),
             row("", buttons),
+            note("Codex is installed as an external ACP stdio adapter from the ACP registry. Manual command entries are preserved unless you explicitly install or update."),
             note("Args are space-separated for the form view. Use Raw for quoted or complex args.")
         ])
     }
@@ -392,6 +403,7 @@ final class SettingsWindowController: NSWindowController {
         config.ai.enabled = aiEnabledSwitch.state == .on
         config.ai.defaultAgentID = (defaultAgentPopup.selectedItem?.representedObject as? String).flatMap { $0.isEmpty ? nil : $0 }
         config.ai.contextLines = max(1, Int(contextLinesField.stringValue) ?? TNTConfigLoader.defaultContextLines)
+        config.keybindings.aiMode = aiShortcutField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "cmd+i" : aiShortcutField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         config.safety.confirmRunCommand = confirmRunSwitch.state == .on
         config.safety.confirmFileEdit = confirmFileSwitch.state == .on
         config.safety.confirmHighRisk = confirmHighRiskSwitch.state == .on
@@ -465,7 +477,7 @@ final class SettingsWindowController: NSWindowController {
             n += 1
             id = "\(base)\(n)"
         }
-        config.agents.append(TNTConfig.Agent(id: id, name: "Agent \(n)", command: "codex"))
+        config.agents.append(TNTConfig.Agent(id: id, name: "Codex", command: "codex-acp"))
         settingsDocument.applyConfig(config)
         renderAgents()
     }
@@ -479,6 +491,51 @@ final class SettingsWindowController: NSWindowController {
         }
         settingsDocument.applyConfig(config)
         renderAgents()
+    }
+
+    @objc private func installCodexClicked(_ sender: Any?) {
+        messageLabel.stringValue = "Installing Codex ACP adapter from ACP registry..."
+        statusLabel.stringValue = "Installing"
+        statusLabel.textColor = Self.warningText
+
+        registryInstallTask?.cancel()
+        registryInstallTask = Task { [weak self] in
+            let client = ACPRegistryClient()
+            let installer = ACPAgentInstaller()
+            do {
+                let agent = try await client.fetchAgent(id: "codex-acp")
+                let result = try await installer.install(agent: agent)
+                await MainActor.run {
+                    self?.finishCodexInstall(result)
+                }
+            } catch {
+                await MainActor.run {
+                    self?.messageLabel.stringValue = String(describing: error)
+                    self?.statusLabel.stringValue = "Install failed"
+                    self?.statusLabel.textColor = Self.warningText
+                }
+            }
+        }
+    }
+
+    private func finishCodexInstall(_ result: ACPAgentInstallResult) {
+        switch settingsDocument.upsertAgent(result.tntAgent) {
+        case .success:
+            switch settingsDocument.save() {
+            case .success:
+                (NSApp.delegate as? AppDelegate)?.reloadConfigDrivenUI()
+                renderPage()
+                messageLabel.stringValue = "Installed Codex ACP adapter: \(result.commandPath)"
+            case .failure(let error):
+                messageLabel.stringValue = error.description
+                statusLabel.stringValue = "Save failed"
+                statusLabel.textColor = Self.warningText
+            }
+        case .failure(let error):
+            messageLabel.stringValue = error.description
+            statusLabel.stringValue = "Invalid TOML"
+            statusLabel.textColor = Self.warningText
+        }
     }
 
     @objc private func reloadClicked(_ sender: Any?) {
@@ -507,6 +564,7 @@ final class SettingsWindowController: NSWindowController {
             if case .success(let config) = settingsDocument.parsedConfig() {
                 AppAppearanceController.apply(config.ui.appearance)
             }
+            (NSApp.delegate as? AppDelegate)?.reloadConfigDrivenUI()
             renderPage()
         case .failure(let error):
             messageLabel.stringValue = error.description

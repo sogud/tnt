@@ -20,9 +20,9 @@ public struct TerminalRenderTheme {
     )
 
     public static let light = TerminalRenderTheme(
-        background: NSColor(calibratedWhite: 0.98, alpha: 1),
-        defaultForeground: NSColor(calibratedWhite: 0.08, alpha: 1),
-        cursor: NSColor(calibratedWhite: 0.12, alpha: 0.8)
+        background: NSColor(calibratedRed: 0.965, green: 0.955, blue: 0.935, alpha: 1),
+        defaultForeground: NSColor(calibratedWhite: 0.12, alpha: 1),
+        cursor: NSColor(calibratedWhite: 0.18, alpha: 0.82)
     )
 }
 
@@ -136,10 +136,14 @@ public final class TerminalRenderer {
 
         let x = rect.minX + CGFloat(cx) * cw
         let y = rect.maxY - CGFloat(cy + 1) * ch
-        let cursorRect = CGRect(x: x, y: y, width: cw, height: ch)
+        let cursorRect = CGRect(
+            x: x,
+            y: y + max(1, ch * 0.12),
+            width: 2,
+            height: max(1, ch * 0.76)
+        )
 
-        ctx.setStrokeColor(theme.cursor.cgColor)
-        ctx.setLineWidth(1)
-        ctx.stroke(cursorRect.insetBy(dx: 0.5, dy: 0.5))
+        ctx.setFillColor(theme.cursor.cgColor)
+        ctx.fill(cursorRect)
     }
 }

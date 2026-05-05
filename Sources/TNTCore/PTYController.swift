@@ -174,6 +174,18 @@ public final class PTYController {
 
         // Ensure the child doesn't inherit the master end.
         posix_spawn_file_actions_addclose(&fileActions, master)
+        if let cwdCString {
+            let chdirStatus: Int32
+            if #available(macOS 26.0, *) {
+                chdirStatus = posix_spawn_file_actions_addchdir(&fileActions, cwdCString)
+            } else {
+                chdirStatus = posix_spawn_file_actions_addchdir_np(&fileActions, cwdCString)
+            }
+            if chdirStatus != 0 {
+                close(master)
+                throw PTYError.posixSpawnFailed(status: chdirStatus)
+            }
+        }
 
         slaveName.withCString { slavePath in
             _ = posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, slavePath, O_RDWR, 0)

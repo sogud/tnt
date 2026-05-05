@@ -5,8 +5,6 @@ import TNTRenderer
 final class MainWindowController: NSWindowController {
     private let container = NSView(frame: .zero)
     private let terminalLayoutController = TerminalLayoutController()
-    private let bottomBar = BottomHintBar()
-    private let aiOverlay = AIOverlay()
 
     var onClose: ((MainWindowController) -> Void)?
 
@@ -39,6 +37,7 @@ final class MainWindowController: NSWindowController {
     }
 
     deinit {
+        shutdown()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -55,15 +54,8 @@ final class MainWindowController: NSWindowController {
         terminalLayoutController.focusTerminal()
     }
 
-    func toggleAIOverlay() {
-        aiOverlay.isHidden.toggle()
-        if aiOverlay.isHidden {
-            aiOverlay.deactivate()
-            terminalLayoutController.focusTerminal()
-        } else {
-            aiOverlay.activate(session: terminalLayoutController.focusedSession)
-            aiOverlay.focusPrompt()
-        }
+    func toggleAIMode() {
+        terminalLayoutController.toggleAIMode()
     }
 
     func splitFocusedPaneRight() {
@@ -81,6 +73,14 @@ final class MainWindowController: NSWindowController {
         window?.performClose(nil)
     }
 
+    func reloadConfigDrivenUI() {
+        terminalLayoutController.reloadConfigDrivenUI()
+    }
+
+    func shutdown() {
+        terminalLayoutController.terminateAll()
+    }
+
     private func setupContent() {
         guard let window else { return }
 
@@ -88,40 +88,16 @@ final class MainWindowController: NSWindowController {
         container.wantsLayer = true
         window.contentView = container
 
-        addChild(terminalLayoutController)
         terminalLayoutController.view.translatesAutoresizingMaskIntoConstraints = false
-        bottomBar.translatesAutoresizingMaskIntoConstraints = false
-        aiOverlay.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(terminalLayoutController.view)
-        container.addSubview(bottomBar)
-        container.addSubview(aiOverlay)
 
         NSLayoutConstraint.activate([
-            bottomBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            bottomBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-
             terminalLayoutController.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             terminalLayoutController.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             terminalLayoutController.view.topAnchor.constraint(equalTo: container.topAnchor),
-            terminalLayoutController.view.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
-
-            aiOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            aiOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            aiOverlay.topAnchor.constraint(equalTo: container.topAnchor),
-            aiOverlay.bottomAnchor.constraint(equalTo: bottomBar.topAnchor)
+            terminalLayoutController.view.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
-
-        aiOverlay.isHidden = true
-        aiOverlay.onDismiss = { [weak self] in
-            self?.aiOverlay.isHidden = true
-            self?.aiOverlay.deactivate()
-            self?.terminalLayoutController.focusTerminal()
-        }
-        aiOverlay.onToggle = { [weak self] in
-            self?.toggleAIOverlay()
-        }
         applyAppearance()
     }
 
@@ -129,7 +105,6 @@ final class MainWindowController: NSWindowController {
         let theme = Self.terminalTheme(for: window?.effectiveAppearance)
         window?.backgroundColor = theme.background
         container.layer?.backgroundColor = theme.background.cgColor
-        bottomBar.applyAppearance()
         terminalLayoutController.applyAppearance()
     }
 
@@ -152,7 +127,7 @@ extension MainWindowController: NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        terminalLayoutController.terminateAll()
+        shutdown()
         onClose?(self)
     }
 }

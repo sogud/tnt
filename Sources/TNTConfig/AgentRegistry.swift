@@ -47,14 +47,76 @@ public struct AgentRegistry: Sendable, Equatable {
         if command.contains("/") {
             return isExecutable(path: command, fileManager: fileManager) ? command : nil
         }
-        let path = environment["PATH"] ?? ""
-        for dir in path.split(separator: ":") {
-            let candidate = (String(dir) as NSString).appendingPathComponent(command)
+        for dir in executableSearchDirectories(environment: environment) {
+            let candidate = (dir as NSString).appendingPathComponent(command)
             if isExecutable(path: candidate, fileManager: fileManager) {
                 return candidate
             }
         }
         return nil
+    }
+
+    private func executableSearchDirectories(environment: [String: String]) -> [String] {
+        var seen = Set<String>()
+        var dirs: [String] = []
+
+        func append(_ path: String) {
+            guard !path.isEmpty, !seen.contains(path) else { return }
+            seen.insert(path)
+            dirs.append(path)
+        }
+
+        projectLocalSearchRoots(environment: environment).forEach { root in
+            append((root as NSString).appendingPathComponent("Vendor/codex-acp/darwin-arm64"))
+            append((root as NSString).appendingPathComponent("node_modules/.bin"))
+        }
+
+        if let resourcePath = Bundle.main.resourcePath {
+            append((resourcePath as NSString).appendingPathComponent("codex-acp/darwin-arm64"))
+            append((resourcePath as NSString).appendingPathComponent("Vendor/codex-acp/darwin-arm64"))
+        }
+
+        for dir in ACPAgentInstaller().installedSearchDirectories() {
+            append(dir)
+        }
+
+        for dir in (environment["PATH"] ?? "").split(separator: ":") {
+            append(String(dir))
+        }
+
+        let home = NSHomeDirectory()
+        [
+            "\(home)/n/bin",
+            "\(home)/.npm-global/bin",
+            "\(home)/.local/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin"
+        ].forEach(append)
+
+        return dirs
+    }
+
+    private func projectLocalSearchRoots(environment: [String: String]) -> [String] {
+        var roots: [String] = []
+        func append(_ path: String?) {
+            guard let path, !path.isEmpty, !roots.contains(path) else { return }
+            roots.append(path)
+        }
+
+        append(environment["PWD"])
+        append(FileManager.default.currentDirectoryPath)
+
+        if let executablePath = Bundle.main.executablePath {
+            var url = URL(fileURLWithPath: executablePath)
+            for _ in 0..<6 {
+                url.deleteLastPathComponent()
+                append(url.path)
+            }
+        }
+
+        return roots
     }
 
     private func isExecutable(path: String, fileManager: FileManager) -> Bool {
@@ -63,4 +125,3 @@ public struct AgentRegistry: Sendable, Equatable {
         return fileManager.isExecutableFile(atPath: path)
     }
 }
-

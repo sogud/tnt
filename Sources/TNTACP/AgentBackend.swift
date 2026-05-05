@@ -51,10 +51,18 @@ public final class ACPAgentBackend: AgentBackend, @unchecked Sendable {
     private let sessionStore: AgentSessionStore
     private let terminalStore = TerminalStore()
 
+    public var configuredCommandPath: String {
+        config.resolvedCommandPath
+    }
+
     public init(config: Configuration, sessionStore: AgentSessionStore = AgentSessionStore(), client: ACPClient = ACPClient()) {
         self.config = config
         self.sessionStore = sessionStore
         self.client = client
+    }
+
+    deinit {
+        end()
     }
 
     public func submit(prompt: String, context: TerminalContextSnapshot) -> AsyncStream<AgentEvent> {
@@ -68,11 +76,20 @@ public final class ACPAgentBackend: AgentBackend, @unchecked Sendable {
             }
 
             let task = Task.detached { [client, sessionStore, self] in
-                var eventStream = client.events()
+                let eventStream = client.events()
                 let readTask = Task.detached {
                     for await msg in eventStream {
                         client.handleIncoming(msg)
-                        if case .request(let req) = msg, await self.handleAutoClientMethods(request: req) {
+                        if case .request(let req) = msg {
+                            if await self.handleAutoClientMethods(request: req) {
+                                continue
+                            }
+                            if let event = sessionStore.mapToEvent(msg) {
+                                continuation.yield(event)
+                            } else {
+                                continuation.yield(.error(message: "Unsupported ACP request: \(req.method)"))
+                                try? client.sendError(id: req.id, code: -32601, message: "Unsupported ACP request: \(req.method)")
+                            }
                             continue
                         }
                         if let event = sessionStore.mapToEvent(msg) {
@@ -220,21 +237,29 @@ private final class TerminalStore: @unchecked Sendable {
     private let lock = NSLock()
     private var records: [String: Record] = [:]
 
-    func create(id: String) {
+    @discardableResult
+    private func withLock<T>(_ body: () -> T) -> T {
         lock.lock()
-        records[id] = Record(output: "", exitCode: nil, continuation: [])
-        lock.unlock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    func create(id: String) {
+        withLock {
+            records[id] = Record(output: "", exitCode: nil, continuation: [])
+        }
     }
 
     func complete(id: String, output: String, exitCode: Int32) {
-        lock.lock()
-        var rec = records[id] ?? Record(output: "", exitCode: nil, continuation: [])
-        rec.output = output
-        rec.exitCode = exitCode
-        let conts = rec.continuation
-        rec.continuation = []
-        records[id] = rec
-        lock.unlock()
+        let conts = withLock { () -> [CheckedContinuation<Int32?, Never>] in
+            var rec = records[id] ?? Record(output: "", exitCode: nil, continuation: [])
+            rec.output = output
+            rec.exitCode = exitCode
+            let conts = rec.continuation
+            rec.continuation = []
+            records[id] = rec
+            return conts
+        }
 
         for c in conts {
             c.resume(returning: exitCode)
@@ -242,35 +267,30 @@ private final class TerminalStore: @unchecked Sendable {
     }
 
     func snapshot(id: String) -> (output: String, exitCode: Int32?) {
-        lock.lock()
-        let rec = records[id]
-        lock.unlock()
+        let rec = withLock { records[id] }
         return (rec?.output ?? "", rec?.exitCode)
     }
 
     func waitForExit(id: String) async -> Int32? {
-        lock.lock()
-        if let exit = records[id]?.exitCode {
-            lock.unlock()
+        if let exit = withLock({ records[id]?.exitCode }) {
             return exit
         }
-        lock.unlock()
 
         return await withCheckedContinuation { cont in
-            lock.lock()
-            if var rec = records[id] {
-                rec.continuation.append(cont)
-                records[id] = rec
-            } else {
-                cont.resume(returning: nil)
+            withLock {
+                if var rec = records[id] {
+                    rec.continuation.append(cont)
+                    records[id] = rec
+                } else {
+                    cont.resume(returning: nil)
+                }
             }
-            lock.unlock()
         }
     }
 
     func release(id: String) {
-        lock.lock()
-        records.removeValue(forKey: id)
-        lock.unlock()
+        withLock {
+            records.removeValue(forKey: id)
+        }
     }
 }

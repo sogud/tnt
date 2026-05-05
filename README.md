@@ -16,6 +16,7 @@ Terminal organization is intentionally thin: TNT uses AppKit for native windows,
 - Terminal-first default interface.
 - One visible AI Mode, opened by the configured AI Mode keybinding.
 - ACP client support for external coding agents.
+- ACP registry-backed setup for external adapters such as Codex ACP, while keeping agents as separate stdio processes.
 - PermissionGate enforcement for agent-requested commands and file edits.
 - `libghostty` embedded through the `TNTGhosttyBridge` C boundary, with VT emulation and terminal state powered by `libghostty-vt`.
 - macOS PTY APIs for local shell execution.
@@ -50,6 +51,21 @@ TNT keeps terminal organization native and minimal:
 - `Cmd+W`: close the focused split pane, or close the window/tab when only one pane remains.
 
 Each pane owns an independent `TerminalSurfaceView`, `TerminalSession`, PTY-backed shell, and Ghostty-backed terminal state through the existing TNT boundaries. TNT does not create tabs or splits by injecting `tmux`, `zellij`, or shell commands into the PTY.
+
+## ACP Agents And Codex
+
+TNT is an ACP client and Agent Host. It does not implement Codex, Claude, Gemini, or any other coding-agent brain.
+
+Codex is supported through an external `codex-acp` stdio adapter. Settings can install or update the Codex adapter from ACP registry metadata, then writes a normal `[[agents]]` entry to `~/.config/tnt/tnt.toml`. TNT launches that configured adapter as an external ACP process.
+
+Manual agent commands remain supported. Registry-installed agents and manually configured agents use the same runtime path and the same PermissionGate approval boundary for agent-requested commands and file edits.
+
+Manual QA for registry-backed Codex:
+
+- Open Settings, go to Agents, and use `Install/Update Codex`.
+- Confirm Settings writes a normal `codex` `[[agents]]` entry to `~/.config/tnt/tnt.toml`.
+- Disable network access after installation and confirm AI Mode still launches the installed adapter from the configured command path.
+- Replace the agent command manually in `tnt.toml`, reload Settings, and confirm TNT preserves the manual command unless `Install/Update Codex` is explicitly used again.
 
 ## Repository Layout
 

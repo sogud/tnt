@@ -32,3 +32,28 @@ final class TNTAppSourceTests: XCTestCase {
         return try String(contentsOf: url, encoding: .utf8)
     }
 }
+
+extension TNTAppSourceTests {
+    func testAIModeUsesAlternateScreenInsteadOfShellOverlay() throws {
+        let source = try appSource("TerminalSurfaceView.swift")
+        XCTAssertTrue(source.contains("drawAIAlternateScreen"))
+        XCTAssertTrue(source.contains("exitAIModeToShell"))
+        XCTAssertTrue(source.contains("contextLine(from:"))
+        XCTAssertFalse(source.contains("case passive"))
+        XCTAssertFalse(source.contains("aiModeState = .passive"))
+        XCTAssertFalse(source.contains("drawAICodexBlock"))
+        XCTAssertFalse(source.contains("drawAIComposeLane"))
+        XCTAssertFalse(source.contains("drawAITranscriptBlock"))
+        XCTAssertFalse(source.contains("drawAIRowTint"))
+        XCTAssertFalse(source.contains("drawAIBlockBackground"))
+    }
+
+    func testAIModeDoesNotWritePromptOrAssistantTextToPTY() throws {
+        let source = try appSource("TerminalSurfaceView.swift")
+        XCTAssertTrue(source.contains("aiConversation.appendUserPrompt(prompt)"))
+        XCTAssertTrue(source.contains("aiConversation.appendAssistantText(normalized)"))
+        XCTAssertFalse(source.contains("session.write(text: prompt)"))
+        XCTAssertFalse(source.contains("writeToTerminal(text: prompt"))
+        XCTAssertFalse(source.contains("writeToTerminal(text: normalized"))
+    }
+}

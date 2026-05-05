@@ -108,6 +108,25 @@ public struct SettingsDocument: Sendable, Equatable {
         diagnostics.removeAll { $0.hasPrefix("Invalid TOML:") || $0.hasPrefix("Config validation error:") }
     }
 
+    public mutating func upsertAgent(_ agent: TNTConfig.Agent, makeDefaultIfUnset: Bool = true) -> Result<Void, SaveError> {
+        switch parsedConfig() {
+        case .success(var config):
+            if let index = config.agents.firstIndex(where: { $0.id == agent.id }) {
+                config.agents[index] = agent
+            } else {
+                config.agents.append(agent)
+            }
+            if makeDefaultIfUnset, config.ai.defaultAgentID == nil {
+                config.ai.defaultAgentID = agent.id
+            }
+            applyConfig(config)
+            return .success(())
+        case .failure(let error):
+            diagnostics = [error.description]
+            return .failure(error)
+        }
+    }
+
     public mutating func save(fileManager: FileManager = .default) -> Result<Void, SaveError> {
         switch validateTNTText(tntText) {
         case .success:
@@ -145,6 +164,9 @@ public struct SettingsDocument: Sendable, Equatable {
     enabled = true
     context_lines = 200
 
+    [keybindings]
+    ai_mode = "cmd+i"
+
     [safety]
     confirm_run_command = true
     confirm_file_edit = true
@@ -154,7 +176,7 @@ public struct SettingsDocument: Sendable, Equatable {
     id = "codex"
     name = "Codex"
     transport = "stdio"
-    command = "codex"
+    command = "codex-acp"
     args = []
     """
 
@@ -178,6 +200,9 @@ public struct SettingsDocument: Sendable, Equatable {
             lines.append("default_agent = \"\(escape(defaultAgentID))\"")
         }
         lines.append("context_lines = \(config.ai.contextLines)")
+        lines.append("")
+        lines.append("[keybindings]")
+        lines.append("ai_mode = \"\(escape(config.keybindings.aiMode))\"")
         lines.append("")
         lines.append("[safety]")
         lines.append("confirm_run_command = \(config.safety.confirmRunCommand ? "true" : "false")")
@@ -236,6 +261,15 @@ public struct SettingsDocument: Sendable, Equatable {
             if let value = table.bool("confirm_high_risk") { safety.confirmHighRisk = value }
         }
 
+        var keybindings = TNTConfig.Keybindings()
+        if let table = doc.tables["keybindings"], let aiMode = table.string("ai_mode") {
+            let trimmed = aiMode.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                throw SaveError.validation("Config validation error: keybindings.ai_mode must be non-empty")
+            }
+            keybindings.aiMode = trimmed
+        }
+
         let agents = try (doc.arrayTables["agents"] ?? []).map { table -> TNTConfig.Agent in
             guard let id = table.string("id"), !id.isEmpty else {
                 throw SaveError.validation("Config validation error: Each [[agents]] entry requires a non-empty id")
@@ -262,7 +296,7 @@ public struct SettingsDocument: Sendable, Equatable {
         if let defaultAgentID = ai.defaultAgentID, !defaultAgentID.isEmpty, !agents.contains(where: { $0.id == defaultAgentID }) {
             throw SaveError.validation("Config validation error: ai.default_agent '\(defaultAgentID)' does not match any configured agent id")
         }
-        return TNTConfig(ui: ui, ai: ai, agents: agents, safety: safety)
+        return TNTConfig(ui: ui, ai: ai, agents: agents, safety: safety, keybindings: keybindings)
     }
 
     private func readText(path: String, fallback: String, fileManager: FileManager) -> String {

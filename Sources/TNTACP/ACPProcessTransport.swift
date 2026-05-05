@@ -1,6 +1,11 @@
 import Foundation
 import Darwin
 
+private func acpDebugLog(_ message: @autoclosure () -> String) {
+    guard ProcessInfo.processInfo.environment["TNT_ACP_DEBUG"] == "1" else { return }
+    FileHandle.standardError.write(Data("[tnt-acp] \(message())\n".utf8))
+}
+
 public final class ACPProcessTransport: @unchecked Sendable {
     public struct Configuration: Sendable, Equatable {
         public var command: String
@@ -30,7 +35,7 @@ public final class ACPProcessTransport: @unchecked Sendable {
         }
     }
 
-    private var pid: pid_t = 0
+    private var process: Process?
     private var stdinWrite: FileHandle?
     private var stdoutRead: FileHandle?
     private var stderrRead: FileHandle?
@@ -40,113 +45,63 @@ public final class ACPProcessTransport: @unchecked Sendable {
 
     public init() {}
 
+    deinit {
+        kill()
+    }
+
     public func start(_ config: Configuration) throws {
         guard !isStarted else { throw TransportError.alreadyRunning }
-        func makePipe() throws -> (read: Int32, write: Int32) {
-            var fds = [Int32](repeating: 0, count: 2)
-            let rc = fds.withUnsafeMutableBufferPointer { buf -> Int32 in
-                guard let base = buf.baseAddress else { return -1 }
-                return pipe(base)
-            }
-            guard rc == 0 else {
-                throw TransportError.failedToStart("pipe() failed (errno=\(errno))")
-            }
-            return (read: fds[0], write: fds[1])
-        }
+        acpDebugLog("transport start command=\(config.command) args=\(config.args) cwd=\(config.currentDirectoryPath ?? "")")
 
-        let stdinPipe = try makePipe()
-        let stdoutPipe = try makePipe()
-        let stderrPipe = try makePipe()
+        let process = Process()
+        let stdinPipe = Pipe()
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
 
-        let childStdin = stdinPipe.read
-        let parentStdin = stdinPipe.write
-        let parentStdout = stdoutPipe.read
-        let childStdout = stdoutPipe.write
-        let parentStderr = stderrPipe.read
-        let childStderr = stderrPipe.write
-
-        func closeAllPipes() {
-            _ = close(childStdin)
-            _ = close(parentStdin)
-            _ = close(parentStdout)
-            _ = close(childStdout)
-            _ = close(parentStderr)
-            _ = close(childStderr)
-        }
-
-        var fileActions: posix_spawn_file_actions_t? = nil
-        posix_spawn_file_actions_init(&fileActions)
-        defer { posix_spawn_file_actions_destroy(&fileActions) }
-
+        process.executableURL = URL(fileURLWithPath: config.command)
+        process.arguments = config.args
+        process.environment = config.environment
         if let cwd = config.currentDirectoryPath, !cwd.isEmpty {
-            cwd.withCString { cstr in
-                _ = posix_spawn_file_actions_addchdir_np(&fileActions, cstr)
-            }
+            process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
+        }
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        do {
+            try process.run()
+        } catch {
+            acpDebugLog("transport start failed error=\(error)")
+            throw TransportError.failedToStart(String(describing: error))
         }
 
-        _ = posix_spawn_file_actions_adddup2(&fileActions, childStdin, STDIN_FILENO)
-        _ = posix_spawn_file_actions_adddup2(&fileActions, childStdout, STDOUT_FILENO)
-        _ = posix_spawn_file_actions_adddup2(&fileActions, childStderr, STDERR_FILENO)
-
-        _ = posix_spawn_file_actions_addclose(&fileActions, parentStdin)
-        _ = posix_spawn_file_actions_addclose(&fileActions, parentStdout)
-        _ = posix_spawn_file_actions_addclose(&fileActions, parentStderr)
-        _ = posix_spawn_file_actions_addclose(&fileActions, childStdin)
-        _ = posix_spawn_file_actions_addclose(&fileActions, childStdout)
-        _ = posix_spawn_file_actions_addclose(&fileActions, childStderr)
-
-        func dupCString(_ s: String) -> UnsafeMutablePointer<CChar>? {
-            s.withCString { strdup($0) }
+        let pid = process.processIdentifier
+        if setpgid(pid, pid) == 0 {
+            acpDebugLog("transport process group pid=\(pid)")
+        } else {
+            acpDebugLog("transport setpgid skipped pid=\(pid) errno=\(errno)")
         }
-
-        let argvStorage = [config.command] + config.args
-        let argvCount = argvStorage.count + 1
-        let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: argvCount)
-        for i in 0..<argvStorage.count { argv[i] = dupCString(argvStorage[i]) }
-        argv[argvStorage.count] = nil
-        defer {
-            for i in 0..<argvCount { if let p = argv[i] { free(p) } }
-            argv.deallocate()
-        }
-
-        let envPairs = config.environment.map { "\($0.key)=\($0.value)" }
-        let envCount = envPairs.count + 1
-        let envp = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: envCount)
-        for i in 0..<envPairs.count { envp[i] = dupCString(envPairs[i]) }
-        envp[envPairs.count] = nil
-        defer {
-            for i in 0..<envCount { if let p = envp[i] { free(p) } }
-            envp.deallocate()
-        }
-
-        var childPid: pid_t = 0
-        let status: Int32 = config.command.withCString { cmd in
-            posix_spawn(&childPid, cmd, &fileActions, nil, argv, envp)
-        }
-        guard status == 0 else {
-            closeAllPipes()
-            throw TransportError.failedToStart("posix_spawn failed (status=\(status))")
-        }
-
-        // Parent: close child ends, keep stdin write + stdout/stderr read.
-        _ = close(childStdin)
-        _ = close(childStdout)
-        _ = close(childStderr)
-
-        stdinWrite = FileHandle(fileDescriptor: parentStdin, closeOnDealloc: true)
-        stdoutRead = FileHandle(fileDescriptor: parentStdout, closeOnDealloc: true)
-        stderrRead = FileHandle(fileDescriptor: parentStderr, closeOnDealloc: true)
-
-        pid = childPid
+        acpDebugLog("transport started pid=\(pid)")
+        self.process = process
+        stdinWrite = stdinPipe.fileHandleForWriting
+        stdoutRead = stdoutPipe.fileHandleForReading
+        stderrRead = stderrPipe.fileHandleForReading
         isStarted = true
     }
 
     public func kill() {
-        guard isStarted else { return }
-        if pid > 0 {
-            _ = Darwin.kill(pid, SIGTERM)
-            ioQueue.asyncAfter(deadline: .now() + 0.4) { [pid] in
-                _ = Darwin.kill(pid, SIGKILL)
+        guard isStarted || process != nil else { return }
+        let processToKill = process
+        if let processToKill, processToKill.isRunning {
+            let pid = processToKill.processIdentifier
+            acpDebugLog("transport terminate pid=\(pid)")
+            Self.signalProcessGroupOrProcess(pid: pid, signal: SIGTERM)
+            ioQueue.asyncAfter(deadline: .now() + 0.4) { [processToKill] in
+                let pid = processToKill.processIdentifier
+                if processToKill.isRunning {
+                    acpDebugLog("transport kill pid=\(pid)")
+                    Self.signalProcessGroupOrProcess(pid: pid, signal: SIGKILL)
+                }
             }
         }
 
@@ -159,42 +114,51 @@ public final class ACPProcessTransport: @unchecked Sendable {
         stdinWrite = nil
         stdoutRead = nil
         stderrRead = nil
-        pid = 0
+        process = nil
         isStarted = false
+    }
+
+    private static func signalProcessGroupOrProcess(pid: pid_t, signal: Int32) {
+        if Darwin.kill(-pid, signal) == 0 {
+            return
+        }
+        _ = Darwin.kill(pid, signal)
     }
 
     public func write(_ data: Data) throws {
         guard isStarted else { throw TransportError.notRunning }
         guard !data.isEmpty else { return }
         guard let stdinWrite else { throw TransportError.notRunning }
+        acpDebugLog("transport write bytes=\(data.count) text=\(String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "<non-utf8>")")
         try stdinWrite.write(contentsOf: data)
     }
 
     public func stdoutBytes() -> AsyncStream<Data> {
         guard let stdoutRead else { return AsyncStream { $0.finish() } }
-        return bytesStream(from: stdoutRead)
+        return bytesStream(from: stdoutRead, name: "stdout")
     }
 
     public func stderrBytes() -> AsyncStream<Data> {
         guard let stderrRead else { return AsyncStream { $0.finish() } }
-        return bytesStream(from: stderrRead)
+        return bytesStream(from: stderrRead, name: "stderr")
     }
 
-    private func bytesStream(from handle: FileHandle) -> AsyncStream<Data> {
+    private func bytesStream(from handle: FileHandle, name: String) -> AsyncStream<Data> {
         AsyncStream { continuation in
-            let handlerQueue = ioQueue
+            acpDebugLog("\(name) reader start")
             handle.readabilityHandler = { h in
-                handlerQueue.async {
-                    let data = h.availableData
-                    if data.isEmpty {
-                        continuation.finish()
-                        h.readabilityHandler = nil
-                        return
-                    }
-                    continuation.yield(data)
+                let data = h.availableData
+                guard !data.isEmpty else {
+                    acpDebugLog("\(name) reader eof")
+                    h.readabilityHandler = nil
+                    continuation.finish()
+                    return
                 }
+                acpDebugLog("\(name) read bytes=\(data.count) text=\(String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "<non-utf8>")")
+                continuation.yield(data)
             }
             continuation.onTermination = { _ in
+                acpDebugLog("\(name) stream terminated")
                 handle.readabilityHandler = nil
             }
         }

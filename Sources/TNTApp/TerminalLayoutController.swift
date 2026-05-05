@@ -47,6 +47,15 @@ final class TerminalLayoutController: NSViewController {
         pane?.focus()
     }
 
+    func toggleAIMode() {
+        let pane = focusedNode?.pane ?? firstPaneNode(in: rootNode)?.pane
+        pane?.toggleAIMode()
+    }
+
+    func reloadConfigDrivenUI() {
+        rootNode.panes().forEach { $0.reloadConfigDrivenUI() }
+    }
+
     func applyAppearance() {
         let theme: TerminalRenderTheme = AppAppearanceController.isDark(view.effectiveAppearance) ? .dark : .light
         containerView.layer?.backgroundColor = theme.background.cgColor

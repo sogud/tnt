@@ -20,6 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        mainWindowControllers.forEach { $0.shutdown() }
+    }
+
     @objc func openNewWindow(_ sender: Any?) {
         let controller = makeMainWindowController()
         controller.showWindow(sender)
@@ -50,8 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activeMainWindowController?.splitFocusedPaneDown()
     }
 
-    @objc func toggleAIOverlay(_ sender: Any?) {
-        activeMainWindowController?.toggleAIOverlay()
+    @objc func toggleAIMode(_ sender: Any?) {
+        activeMainWindowController?.toggleAIMode()
     }
 
     @objc func showSettings(_ sender: Any?) {
@@ -59,6 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindowController = controller
         controller.showWindow(sender)
         controller.window?.makeKeyAndOrderFront(sender)
+    }
+
+    func reloadConfigDrivenUI() {
+        Self.applyMenuKeybindings()
+        mainWindowControllers.forEach { $0.reloadConfigDrivenUI() }
     }
 
     private func makeMainWindowController() -> MainWindowController {
@@ -94,10 +103,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let aiItem = NSMenuItem(
             title: "AI Mode",
-            action: #selector(AppDelegate.toggleAIOverlay(_:)),
-            keyEquivalent: "k"
+            action: #selector(AppDelegate.toggleAIMode(_:)),
+            keyEquivalent: KeyboardShortcut.configuredAIMode().keyEquivalent
         )
-        aiItem.keyEquivalentModifierMask = [.command]
+        aiItem.keyEquivalentModifierMask = KeyboardShortcut.configuredAIMode().modifierMask
         aiItem.target = NSApplication.shared.delegate
         appMenu.addItem(aiItem)
 
@@ -168,5 +177,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         splitDownItem.keyEquivalentModifierMask = [.command, .shift]
         splitDownItem.target = NSApplication.shared.delegate
         terminalMenu.addItem(splitDownItem)
+
+        applyMenuKeybindings()
+    }
+
+    static func applyMenuKeybindings() {
+        let shortcut = KeyboardShortcut.configuredAIMode()
+        guard let items = NSApplication.shared.mainMenu?.items else { return }
+        for item in items {
+            guard let submenu = item.submenu else { continue }
+            for child in submenu.items where child.action == #selector(AppDelegate.toggleAIMode(_:)) {
+                child.keyEquivalent = shortcut.keyEquivalent
+                child.keyEquivalentModifierMask = shortcut.modifierMask
+            }
+        }
     }
 }

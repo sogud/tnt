@@ -114,6 +114,17 @@ public enum TNTConfigLoader {
             if let v = safetyTable.bool("confirm_high_risk") { safety.confirmHighRisk = v }
         }
 
+        var keybindings = TNTConfig.Keybindings()
+        if let keybindingsTable = doc.tables["keybindings"] {
+            if let aiMode = keybindingsTable.string("ai_mode") {
+                let trimmed = aiMode.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    throw LoadError.validationError(message: "keybindings.ai_mode must be non-empty")
+                }
+                keybindings.aiMode = trimmed
+            }
+        }
+
         let agentsTables = doc.arrayTables["agents"] ?? []
         let agents: [TNTConfig.Agent] = try agentsTables.map { table in
             guard let id = table.string("id"), !id.isEmpty else {
@@ -143,6 +154,6 @@ public enum TNTConfigLoader {
             // Not fatal for running the app, but doctor should report it.
         }
 
-        return TNTConfig(ui: ui, ai: ai, agents: agents, safety: safety)
+        return TNTConfig(ui: ui, ai: ai, agents: agents, safety: safety, keybindings: keybindings)
     }
 }

@@ -47,6 +47,7 @@ public final class TerminalSession {
 
     public func spawn(shell: String, cwd: String?, env: [String: String]) throws {
         try pty.spawn(shell: shell, cwd: cwd, env: env, initialCols: cols, initialRows: rows)
+        self.cwd = cwd
     }
 
     public func write(text: String) {

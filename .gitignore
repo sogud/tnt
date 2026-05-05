@@ -3,3 +3,17 @@ DerivedData/
 *.xcodeproj/
 *.xcworkspace/
 xcuserdata/
+
+# macOS / local build artifacts
+.DS_Store
+*.app/
+*.dmg
+
+# Local Codex runtime data
+.codex/environments/
+
+# Runtime-installed ACP adapter binaries
+/Vendor/codex-acp/*/codex-acp
+
+# Local scratch files
+todo.md

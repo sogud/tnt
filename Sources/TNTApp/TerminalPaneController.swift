@@ -51,7 +51,8 @@ final class TerminalPaneController: NSViewController {
         do {
             let env = ProcessInfo.processInfo.environment
             let shell = env["SHELL"] ?? "/bin/zsh"
-            try session.spawn(shell: shell, cwd: nil, env: env)
+            let cwd = env["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.homeDirectoryForCurrentUser.path
+            try session.spawn(shell: shell, cwd: cwd, env: env)
         } catch {
             terminalSurfaceView.showError("Failed to start shell: \(error)")
         }
@@ -65,11 +66,21 @@ final class TerminalPaneController: NSViewController {
         terminalSurfaceView.windowDidBecomeKey()
     }
 
+    func toggleAIMode() {
+        onFocus?(self)
+        terminalSurfaceView.toggleAIMode()
+    }
+
+    func reloadConfigDrivenUI() {
+        terminalSurfaceView.reloadAIModeConfig()
+    }
+
     func applyAppearance() {
         terminalSurfaceView.applyAppearance()
     }
 
     func terminate() {
+        terminalSurfaceView.deactivateAIMode()
         session?.terminate()
         session = nil
     }

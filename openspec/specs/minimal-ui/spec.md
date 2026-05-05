@@ -52,13 +52,13 @@ TNT SHALL show a minimal top bar that displays "TNT" and may include a subtle AI
 - **THEN** the top bar shows "TNT"
 - **AND** it does not expose Command / Explain / Fix / Agent as separate top-level modes
 
-### Requirement: Bottom Hint Bar
-TNT SHALL show a bottom hint that reads "Press Cmd+K for AI".
+### Requirement: No Persistent AI Shortcut Hint
+TNT MUST NOT show a persistent bottom shortcut hint in the main terminal window.
 
 #### Scenario: Terminal window is visible
 - **WHEN** the window is rendered
-- **THEN** a bottom hint bar is visible
-- **AND** it displays the text "Press Cmd+K for AI"
+- **THEN** the terminal surface reaches the bottom of the window
+- **AND** no persistent "Press ... for AI" hint is shown
 
 ### Requirement: Ghostty-Like Minimal Terminal Chrome
 TNT SHALL keep the main terminal window visually minimal: the terminal surface remains dominant, native title chrome is quiet, and persistent UI furniture is limited to subtle status/hint affordances.
@@ -91,21 +91,28 @@ Normal key input and paste actions SHALL be routed to the running terminal sessi
 - **THEN** TNT writes the pasted text to the PTY
 - **AND** the paste does not block terminal rendering
 
-### Requirement: Cmd+K Reserved For AI Overlay Placeholder
-Cmd+K SHALL be reserved for a future AI overlay and MAY open a placeholder overlay in this milestone.
+### Requirement: AI Mode Uses Terminal-Surface Input
+AI Mode SHALL be a transient terminal-surface input layer instead of an AppKit text field, overlay, bottom form, or floating panel.
 
-#### Scenario: User presses Cmd+K
-- **WHEN** the user presses Cmd+K
-- **THEN** TNT toggles a minimal placeholder AI overlay (or no-op placeholder)
-- **AND** the terminal surface remains the primary UI
+#### Scenario: AI Mode is active
+- **WHEN** the user opens AI Mode with the configured `ai_mode` keybinding
+- **THEN** keyboard focus remains on the terminal surface
+- **AND** typed prompt text is drawn at the current terminal cursor position using terminal font, color, background, and cursor styling
+- **AND** prompt input is not written to the PTY until AI Mode is dismissed
+- **AND** no `ai ›` prefix, placeholder, button, border, card, or shortcut hint is shown
+- **AND** the active input line has a terminal-native visual affordance such as a subtle tint, accent rail, and dim `codex` status
 
-### Requirement: Escape Closes Placeholder Overlay
-If a placeholder AI overlay is visible, Esc SHALL close it.
+#### Scenario: AI Mode prompt is submitted
+- **WHEN** the user presses Return while AI Mode contains prompt text
+- **THEN** TNT sends the prompt to the configured ACP agent
+- **AND** the terminal surface displays lightweight terminal-style AI status such as `codex thinking...` or `codex typing...`
+- **AND** agent replies are drawn in a terminal-native read-only block without cards, shadows, or form controls
 
-#### Scenario: Overlay is dismissed
-- **WHEN** the placeholder overlay is visible and the user presses Esc
-- **THEN** the overlay is closed
-- **AND** focus returns to normal terminal input
+#### Scenario: AI Mode is dismissed
+- **WHEN** the user presses Esc while AI Mode is active
+- **THEN** active AI input is closed
+- **AND** normal keyboard input returns to the PTY-backed terminal session
+- **AND** any recent AI reply may remain visible as a passive read-only terminal-native block that does not enter PTY scrollback
 
 ### Requirement: Settings Remains Auxiliary
 TNT Settings SHALL be an auxiliary native preferences window and MUST NOT become a dashboard, terminal replacement, or additional top-level AI mode.

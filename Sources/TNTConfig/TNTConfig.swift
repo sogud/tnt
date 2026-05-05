@@ -65,16 +65,26 @@ public struct TNTConfig: Sendable, Equatable {
         }
     }
 
+    public struct Keybindings: Sendable, Equatable {
+        public var aiMode: String
+
+        public init(aiMode: String = "cmd+i") {
+            self.aiMode = aiMode
+        }
+    }
+
     public var ui: UI
     public var ai: AI
     public var agents: [Agent]
     public var safety: Safety
+    public var keybindings: Keybindings
 
-    public init(ui: UI = UI(), ai: AI = AI(), agents: [Agent] = [], safety: Safety = Safety()) {
+    public init(ui: UI = UI(), ai: AI = AI(), agents: [Agent] = [], safety: Safety = Safety(), keybindings: Keybindings = Keybindings()) {
         self.ui = ui
         self.ai = ai
         self.agents = agents
         self.safety = safety
+        self.keybindings = keybindings
     }
 }
 
