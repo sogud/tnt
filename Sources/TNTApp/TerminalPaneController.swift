@@ -4,13 +4,28 @@ import TNTRenderer
 
 final class TerminalPaneController: NSViewController {
     let terminalSurfaceView = TerminalSurfaceView(frame: .zero)
+    private let containerView = NSView(frame: .zero)
+    private let cornerDockView = TerminalCornerDockView(frame: .zero)
     private let metrics = FontMetrics.defaultMetrics()
 
     private(set) var session: TerminalSession?
     var onFocus: ((TerminalPaneController) -> Void)?
 
     override func loadView() {
-        view = terminalSurfaceView
+        containerView.wantsLayer = true
+        terminalSurfaceView.translatesAutoresizingMaskIntoConstraints = false
+        cornerDockView.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(terminalSurfaceView)
+        containerView.addSubview(cornerDockView)
+        NSLayoutConstraint.activate([
+            terminalSurfaceView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            terminalSurfaceView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            terminalSurfaceView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            terminalSurfaceView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+            cornerDockView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 18),
+            cornerDockView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -14)
+        ])
+        view = containerView
     }
 
     override init(nibName nibNameOrNil: NSNib.Name?, bundle nibBundleOrNil: Bundle?) {
@@ -18,6 +33,32 @@ final class TerminalPaneController: NSViewController {
         terminalSurfaceView.onFocus = { [weak self] in
             guard let self else { return }
             self.onFocus?(self)
+        }
+        terminalSurfaceView.onAIDockStateChange = { [weak self] in
+            self?.cornerDockView.refresh()
+        }
+        cornerDockView.stateProvider = { [weak terminalSurfaceView] in
+            terminalSurfaceView?.cornerDockState() ?? TerminalCornerDockState(
+                statusText: "ready",
+                sessionCount: 1,
+                isAIActive: false,
+                isBusy: false,
+                hasError: false,
+                title: "New AI Session"
+            )
+        }
+        cornerDockView.onToggleAI = { [weak self] in
+            self?.toggleAIMode()
+        }
+        cornerDockView.onNewSession = { [weak self] in
+            guard let self else { return }
+            self.onFocus?(self)
+            self.terminalSurfaceView.createAndSelectNewAISession(activate: true)
+        }
+        cornerDockView.onShowSessions = { [weak self] sourceView in
+            guard let self else { return }
+            self.onFocus?(self)
+            self.terminalSurfaceView.showAISessionsPopover(relativeTo: sourceView)
         }
     }
 
@@ -77,6 +118,7 @@ final class TerminalPaneController: NSViewController {
 
     func applyAppearance() {
         terminalSurfaceView.applyAppearance()
+        cornerDockView.refresh()
     }
 
     func terminate() {

@@ -6,54 +6,13 @@ import TNTCore
 import TNTRenderer
 import TNTSafety
 
-private enum TerminalAIModeStatus: Equatable {
-    case idle
-    case starting
-    case thinking
-    case typing
-    case tool(String)
-    case waitingForPermission
-    case failed(String)
-    case done
-
-    var line: String? {
-        switch self {
-        case .idle:
-            return nil
-        case .starting:
-            return "codex starting..."
-        case .thinking:
-            return "codex thinking..."
-        case .typing:
-            return "codex typing..."
-        case .tool(let title):
-            return "codex running \(title)..."
-        case .waitingForPermission:
-            return "codex waiting for approval..."
-        case .failed(let message):
-            return "codex failed: \(message)"
-        case .done:
-            return "codex done"
-        }
-    }
-
-    var isBusy: Bool {
-        switch self {
-        case .starting, .thinking, .typing, .tool, .waitingForPermission:
-            return true
-        case .idle, .failed, .done:
-            return false
-        }
-    }
-}
-
 private enum TerminalAIModeState {
     case inactive
     case active
 }
 
 final class TerminalSurfaceView: NSView, NSTextInputClient {
-    private let contentInsets = NSEdgeInsets(top: 6, left: 18, bottom: 12, right: 18)
+    private let contentInsets = NSEdgeInsets(top: 2, left: 12, bottom: 8, right: 12)
 
     private var session: TerminalSession?
     private var metrics: FontMetrics = .defaultMetrics()
@@ -61,28 +20,52 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
     private var renderTheme: TerminalRenderTheme = .dark
 
     var onFocus: (() -> Void)?
+    var onAIDockStateChange: (() -> Void)?
 
     private var latestSnapshot: TerminalFrameSnapshot?
     private var errorText: String?
     private var lastEffectiveGridSize: (cols: Int, rows: Int)?
 
     private var aiModeState: TerminalAIModeState = .inactive
-    private let aiConversation = AIConversationModel()
+    private let terminalBindingID = UUID()
+    private let aiSessionStore = AIConversationStore()
+    private let aiSessionCoordinator = AIConversationCoordinator()
     private var aiMarkedText = ""
-    private var aiStatus: TerminalAIModeStatus = .idle
     private var configResult = TNTConfigLoader.LoadResult(config: nil, diagnostics: TNTConfigDiagnostics())
     private var registry = AgentRegistry(agents: [])
-    private var backend: ACPAgentBackend?
-    private var streamTask: Task<Void, Never>?
-    private var activeAgentKey: String?
+    private var aiBackends: [UUID: ACPAgentBackend] = [:]
+    private var aiStreamTasks: [UUID: Task<Void, Never>] = [:]
+    private var aiActiveAgentKeys: [UUID: String] = [:]
     private var aiSpinnerTimer: Timer?
     private var aiSpinnerIndex = 0
-    private var aiContextLine = ""
     private let aiSpinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
     private var aiDraft: String {
-        get { aiConversation.draft }
-        set { aiConversation.draft = newValue }
+        get { currentAISession().draft }
+        set {
+            currentAISession().draft = newValue
+            notifyAIDockStateChanged()
+        }
+    }
+
+    private var aiStatus: AIConversationStatus {
+        get { currentAISession().status }
+        set {
+            currentAISession().setStatus(newValue)
+            notifyAIDockStateChanged()
+        }
+    }
+
+    private var aiContextLine: String {
+        get { currentAISession().contextLine }
+        set {
+            currentAISession().setContextLine(newValue)
+            notifyAIDockStateChanged()
+        }
+    }
+
+    private var aiConversation: AIConversationModel {
+        currentAISession().conversation
     }
 
     override init(frame frameRect: NSRect) {
@@ -97,6 +80,92 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
     }
 
     override var acceptsFirstResponder: Bool { true }
+
+    func cornerDockState() -> TerminalCornerDockState {
+        let session = currentAISession()
+        return TerminalCornerDockState(
+            statusText: session.status.shortLabel,
+            sessionCount: max(1, aiSessionStore.sessionCount),
+            isAIActive: aiModeState == .active,
+            isBusy: session.status.isBusy,
+            hasError: {
+                if case .failed = session.status { return true }
+                return false
+            }(),
+            title: session.title
+        )
+    }
+
+    func createAndSelectNewAISession(activate: Bool) {
+        let session = aiSessionStore.create(boundTerminalSessionId: terminalBindingID)
+        aiSessionCoordinator.bind(sessionID: session.id, to: terminalBindingID)
+        aiMarkedText = ""
+        if activate {
+            aiModeState = .active
+            reloadAIModeConfig()
+            window?.makeFirstResponder(self)
+        }
+        notifyAIDockStateChanged()
+        needsDisplay = true
+    }
+
+    func showAISessionsPopover(relativeTo view: NSView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 280, height: 220)
+        let controller = AISessionPopoverController(
+            sessions: aiSessionStore.sessions,
+            selectedID: currentAISession().id,
+            onSelect: { [weak self, weak popover] id in
+                self?.selectAISession(id: id)
+                popover?.close()
+            },
+            onCloseSession: { [weak self, weak popover] id in
+                self?.closeAISession(id: id)
+                popover?.close()
+            }
+        )
+        controller.onDismiss = { [weak self] in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self)
+            self.notifyAIDockStateChanged()
+        }
+        popover.contentViewController = controller
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+    }
+
+    private func currentAISession() -> AIConversationSession {
+        if let mappedID = aiSessionCoordinator.currentSessionID(for: terminalBindingID),
+           let mapped = aiSessionStore.session(id: mappedID) {
+            _ = aiSessionStore.select(id: mapped.id)
+            return mapped
+        }
+        let session = aiSessionStore.ensureSelected(boundTerminalSessionId: terminalBindingID)
+        aiSessionCoordinator.bind(sessionID: session.id, to: terminalBindingID)
+        return session
+    }
+
+    private func selectAISession(id: UUID) {
+        guard let session = aiSessionStore.select(id: id) else { return }
+        aiSessionCoordinator.bind(sessionID: session.id, to: terminalBindingID)
+        aiMarkedText = ""
+        notifyAIDockStateChanged()
+        needsDisplay = true
+    }
+
+    private func closeAISession(id: UUID) {
+        cancelAIRuntime(sessionID: id)
+        aiSessionCoordinator.unbind(sessionID: id)
+        let fallback = aiSessionStore.close(id: id, fallbackTerminalSessionId: terminalBindingID)
+        aiSessionCoordinator.bind(sessionID: fallback.id, to: terminalBindingID)
+        aiMarkedText = ""
+        notifyAIDockStateChanged()
+        needsDisplay = true
+    }
+
+    private func notifyAIDockStateChanged() {
+        onAIDockStateChange?()
+    }
 
     override func mouseDown(with event: NSEvent) {
         onFocus?()
@@ -176,30 +245,34 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
     }
 
     func activateAIMode() {
+        _ = currentAISession()
         aiModeState = .active
         aiMarkedText = ""
         reloadAIModeConfig()
         window?.makeFirstResponder(self)
+        notifyAIDockStateChanged()
         needsDisplay = true
     }
 
     func deactivateAIMode() {
         aiModeState = .inactive
-        aiConversation.reset()
+        aiSessionStore.reset()
+        aiSessionCoordinator.reset()
         aiMarkedText = ""
-        aiStatus = .idle
         stopAISpinner()
-        streamTask?.cancel()
-        streamTask = nil
-        backend?.end()
-        backend = nil
-        activeAgentKey = nil
+        aiStreamTasks.values.forEach { $0.cancel() }
+        aiStreamTasks.removeAll()
+        aiBackends.values.forEach { $0.end() }
+        aiBackends.removeAll()
+        aiActiveAgentKeys.removeAll()
+        notifyAIDockStateChanged()
         needsDisplay = true
     }
 
     private func exitAIModeToShell() {
         aiMarkedText = ""
         aiModeState = .inactive
+        notifyAIDockStateChanged()
         needsDisplay = true
     }
 
@@ -428,23 +501,22 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
         guard cols > 0, rows > 0 else { return }
 
         let contentCol = 0
-        let bodyCol = 0
         let promptCol = 0
         let promptRow = max(0, rows - 1)
-        let status = "codex  \(aiHeaderText())"
-        let width = min(96, max(12, cols - bodyCol))
+        let status: String
+        if case .failed = aiStatus {
+            status = "codex  \(aiHeaderText())"
+        } else {
+            status = "codex"
+        }
+        let width = min(110, max(12, cols))
 
         drawTerminalLine(String(status.prefix(cols)), col: contentCol, row: 0, in: rect, ctx: ctx, color: colorForAIStatus())
-        if !aiContextLine.isEmpty {
-            let context = String(aiContextLine.prefix(max(0, cols - status.count - 2)))
-            let contextCol = max(status.count + 2, cols - AIInlineLayout.displayWidth(of: context))
-            drawTerminalLine(context, col: min(contextCol, max(0, cols - context.count)), row: 0, in: rect, ctx: ctx, color: renderTheme.defaultForeground.withAlphaComponent(0.36))
-        }
 
         let lines = aiConversationLines(width: width)
-        let availableRows = max(0, rows - 4)
+        let availableRows = max(0, promptRow - 3)
         let visibleLines = lines.count > availableRows ? Array(lines.suffix(availableRows)) : lines
-        var row = 2
+        var row = max(2, promptRow - 1 - visibleLines.count)
         for line in visibleLines where row < promptRow - 1 {
             drawTerminalLine(line.text, col: line.col, row: row, in: rect, ctx: ctx, color: line.color)
             row += 1
@@ -454,7 +526,7 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
         let promptLines = AIInlineLayout.wrap(prompt, width: max(1, cols - promptCol))
         let promptText = promptLines.last ?? "› "
         drawTerminalLine(promptText, col: promptCol, row: promptRow, in: rect, ctx: ctx, color: renderTheme.defaultForeground)
-        let cursorCol = min(cols - 1, promptCol + promptText.count)
+        let cursorCol = min(cols - 1, promptCol + AIInlineLayout.displayWidth(of: promptText))
         drawAICursor(col: cursorCol, row: promptRow, cols: cols, rows: rows, in: rect, ctx: ctx)
     }
 
@@ -467,7 +539,8 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
             lines.append(("", 0, renderTheme.defaultForeground))
         }
         for turn in visible.turns {
-            let wrappedLines = AIInlineLayout.wrap(turn.text, width: width)
+            let text = turn.role == .user ? "› \(turn.text)" : turn.text
+            let wrappedLines = AIInlineLayout.wrap(text, width: width)
             let color = turn.role == .user
                 ? renderTheme.defaultForeground.withAlphaComponent(0.62)
                 : renderTheme.defaultForeground
@@ -475,6 +548,12 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
                 lines.append((wrapped, bodyCol, color))
             }
             lines.append(("", 0, renderTheme.defaultForeground))
+        }
+        if aiStatus.isBusy {
+            if lines.last?.text.isEmpty != true, !lines.isEmpty {
+                lines.append(("", 0, renderTheme.defaultForeground))
+            }
+            lines.append((aiHeaderText(), bodyCol, colorForAIStatus()))
         }
         if lines.last?.text.isEmpty == true {
             lines.removeLast()
@@ -532,25 +611,28 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
     }
 
     private func submitAIPrompt() {
+        let aiSession = currentAISession()
+        let aiSessionID = aiSession.id
         let prompt = aiDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return }
-        aiDraft = ""
+        aiSession.draft = ""
         aiMarkedText = ""
 
-        aiConversation.appendUserPrompt(prompt)
-        aiStatus = .starting
+        aiSession.conversation.appendUserPrompt(prompt)
+        aiSession.autoTitle(from: prompt)
+        setAIStatus(.starting, sessionID: aiSessionID)
         updateAISpinner()
         needsDisplay = true
 
         reloadAIModeConfig()
         guard let cfg = configResult.config else {
-            aiStatus = .failed("Config missing or invalid; run `tnt doctor` for details.")
+            setAIStatus(.failed("Config missing or invalid; run `tnt doctor` for details."), sessionID: aiSessionID)
             updateAISpinner()
             needsDisplay = true
             return
         }
         guard let agent = selectedAIAgent(config: cfg) else {
-            aiStatus = .failed("No ACP agent configured.")
+            setAIStatus(.failed("No ACP agent configured."), sessionID: aiSessionID)
             updateAISpinner()
             needsDisplay = true
             return
@@ -559,7 +641,7 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
         let availability = registry.availability()
         guard let avail = availability.first(where: { $0.agent.id == agent.id }), avail.isAvailable, let resolved = avail.resolvedPath else {
             let diagnostic = availability.first(where: { $0.agent.id == agent.id })?.diagnostic
-            aiStatus = .failed(diagnostic ?? "Agent command missing: \(agent.command)")
+            setAIStatus(.failed(diagnostic ?? "Agent command missing: \(agent.command)"), sessionID: aiSessionID)
             updateAISpinner()
             needsDisplay = true
             return
@@ -571,9 +653,9 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
             guard let self else { return }
             let snapshot = await collector.collect(session: activeSession)
             await MainActor.run {
-                self.aiContextLine = self.contextLine(from: snapshot)
-                self.startBackendIfNeeded(agent: agent, resolvedCommandPath: resolved, cwd: snapshot.cwd)
-                self.consumeEvents(prompt: prompt, context: snapshot)
+                self.setAIContextLine(self.contextLine(from: snapshot), sessionID: aiSessionID)
+                self.startBackendIfNeeded(sessionID: aiSessionID, agent: agent, resolvedCommandPath: resolved, cwd: snapshot.cwd)
+                self.consumeEvents(sessionID: aiSessionID, prompt: prompt, context: snapshot)
             }
         }
     }
@@ -585,20 +667,38 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
         return config.agents.first
     }
 
-    private func startBackendIfNeeded(agent: TNTConfig.Agent, resolvedCommandPath: String, cwd: String?) {
-        let key = "\(agent.id)|\(resolvedCommandPath)|\(cwd ?? "")"
-        if backend != nil, activeAgentKey == key {
-            return
-        }
-        streamTask?.cancel()
-        backend?.end()
-        backend = ACPAgentBackend(config: .init(agent: agent, resolvedCommandPath: resolvedCommandPath, cwd: cwd))
-        activeAgentKey = key
+    private func setAIStatus(_ status: AIConversationStatus, sessionID: UUID) {
+        aiSessionStore.session(id: sessionID)?.setStatus(status)
+        notifyAIDockStateChanged()
     }
 
-    private func consumeEvents(prompt: String, context: TerminalContextSnapshot) {
-        guard let backend else { return }
-        aiStatus = .thinking
+    private func setAIContextLine(_ contextLine: String, sessionID: UUID) {
+        aiSessionStore.session(id: sessionID)?.setContextLine(contextLine)
+        notifyAIDockStateChanged()
+    }
+
+    private func cancelAIRuntime(sessionID: UUID) {
+        aiStreamTasks[sessionID]?.cancel()
+        aiStreamTasks[sessionID] = nil
+        aiBackends[sessionID]?.end()
+        aiBackends[sessionID] = nil
+        aiActiveAgentKeys[sessionID] = nil
+    }
+
+    private func startBackendIfNeeded(sessionID: UUID, agent: TNTConfig.Agent, resolvedCommandPath: String, cwd: String?) {
+        let key = "\(agent.id)|\(resolvedCommandPath)|\(cwd ?? "")"
+        if aiBackends[sessionID] != nil, aiActiveAgentKeys[sessionID] == key {
+            return
+        }
+        aiStreamTasks[sessionID]?.cancel()
+        aiBackends[sessionID]?.end()
+        aiBackends[sessionID] = ACPAgentBackend(config: .init(agent: agent, resolvedCommandPath: resolvedCommandPath, cwd: cwd))
+        aiActiveAgentKeys[sessionID] = key
+    }
+
+    private func consumeEvents(sessionID: UUID, prompt: String, context: TerminalContextSnapshot) {
+        guard let backend = aiBackends[sessionID] else { return }
+        setAIStatus(.thinking, sessionID: sessionID)
         updateAISpinner()
         needsDisplay = true
 
@@ -607,49 +707,49 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
             await self?.presentApproval(request: request, risk: risk) ?? .deny
         }
 
-        streamTask?.cancel()
+        aiStreamTasks[sessionID]?.cancel()
         let stream = backend.submit(prompt: prompt, context: context)
-        streamTask = Task { [weak self] in
+        aiStreamTasks[sessionID] = Task { [weak self] in
             for await event in stream {
                 await MainActor.run {
-                    self?.handleAIEvent(event, gate: gate, backend: backend)
+                    self?.handleAIEvent(event, sessionID: sessionID, gate: gate, backend: backend)
                 }
             }
         }
     }
 
-    private func handleAIEvent(_ event: AgentEvent, gate: PermissionGate, backend: ACPAgentBackend) {
+    private func handleAIEvent(_ event: AgentEvent, sessionID: UUID, gate: PermissionGate, backend: ACPAgentBackend) {
         switch event {
         case .message(let text, _):
             guard shouldShowAIMessage(text) else { return }
-            appendAIText(text)
-            aiStatus = .typing
+            appendAIText(text, sessionID: sessionID)
+            setAIStatus(.typing, sessionID: sessionID)
             updateAISpinner()
         case .plan(let text):
-            appendAIText(text)
-            aiStatus = .typing
+            appendAIText(text, sessionID: sessionID)
+            setAIStatus(.typing, sessionID: sessionID)
             updateAISpinner()
         case .toolRequest(let title, _, _):
-            aiStatus = .tool(title)
+            setAIStatus(.tool(title), sessionID: sessionID)
             updateAISpinner()
         case .permissionRequest(let id, _, _, let title, let optionIDs):
-            aiStatus = .waitingForPermission
+            setAIStatus(.waitingForPermission, sessionID: sessionID)
             updateAISpinner()
             needsDisplay = true
             Task { [weak self] in
                 let chosen = await self?.presentPermissionOptions(title: title ?? "Permission required", optionIDs: optionIDs)
                 backend.respondPermission(id: id, selectedOptionId: chosen)
                 await MainActor.run {
-                    self?.aiStatus = .thinking
+                    self?.setAIStatus(.thinking, sessionID: sessionID)
                     self?.updateAISpinner()
                     self?.needsDisplay = true
                 }
             }
         case .terminalCreateRequest(let id, _, let command, let args, let cwd):
-            aiStatus = .waitingForPermission
+            setAIStatus(.waitingForPermission, sessionID: sessionID)
             updateAISpinner()
             needsDisplay = true
-            Task {
+            Task { [weak self] in
                 let cmdLine = ([command] + args).joined(separator: " ")
                 let decision = await gate.approve(.runCommand(command: cmdLine, cwd: cwd))
                 if decision == .allow {
@@ -658,16 +758,16 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
                     backend.denyRequest(id: id)
                 }
                 await MainActor.run {
-                    self.aiStatus = .thinking
-                    self.updateAISpinner()
-                    self.needsDisplay = true
+                    self?.setAIStatus(.thinking, sessionID: sessionID)
+                    self?.updateAISpinner()
+                    self?.needsDisplay = true
                 }
             }
         case .writeTextFileRequest(let id, _, let path, let content):
-            aiStatus = .waitingForPermission
+            setAIStatus(.waitingForPermission, sessionID: sessionID)
             updateAISpinner()
             needsDisplay = true
-            Task {
+            Task { [weak self] in
                 let decision = await gate.approve(.fileEdit(path: path, patch: content))
                 if decision == .allow {
                     _ = await backend.approveWriteTextFile(id: id, path: path, content: content)
@@ -675,23 +775,23 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
                     backend.denyRequest(id: id)
                 }
                 await MainActor.run {
-                    self.aiStatus = .thinking
-                    self.updateAISpinner()
-                    self.needsDisplay = true
+                    self?.setAIStatus(.thinking, sessionID: sessionID)
+                    self?.updateAISpinner()
+                    self?.needsDisplay = true
                 }
             }
         case .done:
-            aiStatus = .done
+            setAIStatus(.done, sessionID: sessionID)
             updateAISpinner()
         case .error(let message):
-            aiStatus = .failed(message)
+            setAIStatus(.failed(message), sessionID: sessionID)
             updateAISpinner()
         }
         needsDisplay = true
     }
 
     private func updateAISpinner() {
-        if aiStatus.isBusy {
+        if aiSessionStore.sessions.contains(where: { $0.status.isBusy }) {
             startAISpinner()
         } else {
             stopAISpinner()
@@ -713,9 +813,10 @@ final class TerminalSurfaceView: NSView, NSTextInputClient {
         aiSpinnerIndex = 0
     }
 
-    private func appendAIText(_ text: String) {
+    private func appendAIText(_ text: String, sessionID: UUID) {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        aiConversation.appendAssistantText(normalized)
+        aiSessionStore.session(id: sessionID)?.conversation.appendAssistantText(normalized)
+        aiSessionStore.session(id: sessionID)?.touch()
     }
 
     private func contextLine(from snapshot: TerminalContextSnapshot) -> String {

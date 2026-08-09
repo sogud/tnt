@@ -52,6 +52,20 @@ TNT keeps terminal organization native and minimal:
 
 Each pane owns an independent `TerminalSurfaceView`, `TerminalSession`, PTY-backed shell, and Ghostty-backed terminal state through the existing TNT boundaries. TNT does not create tabs or splits by injecting `tmux`, `zellij`, or shell commands into the PTY.
 
+## AI Mode And Sessions
+
+AI Mode remains the only visible AI surface. It can still be opened with the configured AI Mode keybinding, and TNT also exposes a quiet terminal corner dock so the AI entry point is discoverable without adding a toolbar, sidebar, dashboard, or bottom shortcut bar.
+
+The corner dock is anchored inside each terminal pane. By default it stays visually quiet; hover, keyboard focus, or active AI work expands it to show small icon controls for AI Mode, AI sessions, and creating a new AI session.
+
+AI sessions are runtime-only in this change:
+
+- Each AI session owns its own draft, transcript, status, and ACP conversation runtime.
+- Switching AI sessions does not merge prompts or responses between sessions.
+- Closing an AI session does not close the terminal pane, tab, window, or PTY-backed shell.
+- Agent-requested command execution and file edits still route through PermissionGate.
+- AI session UI and transcripts are not written into PTY scrollback.
+
 ## ACP Agents And Codex
 
 TNT is an ACP client and Agent Host. It does not implement Codex, Claude, Gemini, or any other coding-agent brain.
