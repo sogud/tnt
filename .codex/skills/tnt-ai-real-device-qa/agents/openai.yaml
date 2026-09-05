@@ -1,4 +1,0 @@
-interface:
-  display_name: "TNT AI Real Device QA"
-  short_description: "Run real macOS TNT AI Mode multi-turn screenshot QA."
-  default_prompt: "Run the TNT AI Mode real-device QA flow and report screenshots, failures, and build status."

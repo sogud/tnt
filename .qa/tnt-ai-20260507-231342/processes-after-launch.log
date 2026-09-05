@@ -1,3 +1,0 @@
-71893 /bin/zsh         /bin/zsh -c QA_DIR=".qa/tnt-ai-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$QA_DIR"; echo "$QA_DIR" > .qa/latest-tnt-ai-qa-dir; pkill -x tnt-app 2>/dev/null || true; pkill -x TNT 2>/dev/null || true; cp .build/arm64-apple-macosx/debug/tnt-app TNT.app/Contents/MacOS/TNT; open TNT.app; sleep 2; ps -axo pid,comm,args | rg "TNT.app/Contents/MacOS/TNT|tnt-app" | tee "$QA_DIR/processes-after-launch.log"
-71900 /Users/changshun /Users/changshun/code/github/tnt/TNT.app/Contents/MacOS/TNT
-72170 rg               rg TNT.app/Contents/MacOS/TNT|tnt-app
