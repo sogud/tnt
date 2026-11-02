@@ -1,0 +1,7 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>TNT · 页面未找到</title><style>:root{font-family:Manrope,system-ui,sans-serif;color-scheme:light dark}body{margin:0;padding:80px 24px;background:#fff;color:#181818}main{max-width:680px;margin:auto}h1{font-size:36px;line-height:40px;text-wrap:balance}p{font-size:18px;line-height:28px}a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:4px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}@media(prefers-color-scheme:dark){body{background:#181818;color:#f4f4f4}}</style></head><body><main><p>TNT / 404</p><h1>这里没有这个页面。</h1><p>地址可能已变更。返回本站首页查看产品说明。</p><a id="home-link" href="/">返回首页</a></main><script>
+const homeLink = document.querySelector('#home-link');
+if (location.hostname.endsWith('.github.io')) {
+  const repository = location.pathname.split('/').filter(Boolean)[0];
+  if (repository) homeLink.href = '/' + repository + '/';
+}
+</script></body></html>

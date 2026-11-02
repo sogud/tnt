@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex,follow">
+<title>TNT · macOS 终端</title>
+<meta name="description" content="开发中的原生 macOS 终端，支持窗口、标签页、分屏和外部 ACP Agent。尚未正式发行。">
+<meta property="og:title" content="TNT · macOS 终端"><meta property="og:description" content="原生 macOS 终端，支持外部 ACP Agent。开发中。"><meta property="og:type" content="website"><meta property="og:image" content="./social.svg">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css?v=2"><script src="./site.js?v=2" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳至正文</a>
+<header><a class="name" href="./" aria-current="page">Thinking Native Terminal</a><div class="header-tools"><span>macOS · 开发中</span><label class="theme">外观<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label></div></header>
+<main id="main">
+<div class="workspace">
+<section class="intro"><h1>TNT</h1><p>原生 macOS 终端。<br>支持外部 ACP Agent。</p><a href="https://github.com/sogud/tnt">查看源码</a><span class="release">尚未正式发行</span></section>
+<figure class="terminal">
+<div class="terminal-head"><span>zsh</span><span>命令示例</span></div>
+<div class="terminal-content">
+<pre><code><span class="prompt">❯</span> printf 'hello, tnt\n'
+hello, tnt
+
+<span class="prompt">❯</span> ls -d Sources/TNT*
+Sources/TNTACP
+Sources/TNTApp
+Sources/TNTCLI
+Sources/TNTCLIExecutable
+Sources/TNTConfig
+Sources/TNTCore
+Sources/TNTGhosttyBridge
+Sources/TNTRenderer
+Sources/TNTSafety
+
+<span class="prompt">❯</span> <span class="cursor" aria-hidden="true"></span></code></pre>
+</div>
+<figcaption>命令已在本地源码目录执行；这里是排版示意，非 TNT 截图。</figcaption>
+</figure>
+</div>
+<section class="reference" aria-label="操作与当前状态">
+<div class="shortcuts"><h2>窗口与分屏</h2><dl><div><dt>新建标签页</dt><dd><kbd>⌘ T</kbd></dd></div><div><dt>向右分屏</dt><dd><kbd>⌘ D</kbd></dd></div><div><dt>向下分屏</dt><dd><kbd>⌘ ⇧ D</kbd></dd></div></dl></div>
+<div class="agent"><h2>AI Mode</h2><p>配置外部 ACP Agent 后，通过快捷键打开。执行命令与修改文件需经过操作审批。</p><p class="muted">正式发布、公证和 Homebrew 分发尚未完成。</p></div>
+</section>
+</main>
+<footer><span>TNT</span><details><summary>网站说明</summary><p>此页无统计、表单或遥测。外观选择保存在浏览器本地；页面不执行终端命令，也不连接 Agent。</p></details></footer>
+</body>
+</html>
